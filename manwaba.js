@@ -8,7 +8,7 @@ class ManWaBa extends ComicSource {
   // unique id of the source
   key = "manwaba";
 
-  version = "1.0.3";
+  version = "1.0.4";
 
   minAppVersion = "1.4.0";
 
@@ -17,6 +17,12 @@ class ManWaBa extends ComicSource {
 
   //修改域名不能用问题
   api = "https://mwuu.cc/api";
+
+  // 站点字段类型不稳定：tags 有时是逗号串、有时是数组，空值还会是 null。
+  // 旧写法直接 .split(",") 会抛 TypeError，整个列表就加载失败。
+  _tags = (v) => Array.isArray(v)
+    ? v.filter(Boolean).map(String)
+    : String(v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
   init() {
     /**
@@ -221,7 +227,9 @@ class ManWaBa extends ComicSource {
         "19r": "/cate/19plus",
         "台版": "/cate/taiwanver",
       };
-      let url = this.api + pathMap[param] || "/cate";
+      // 旧写法 `this.api + pathMap[param] || "/cate"` 中 + 先于 || 求值：
+      // pathMap 里没有的分类（其他/台版）会拼出 ".../apiundefined"。
+      let url = this.api + (pathMap[param] ?? "/cate");
       let payload = JSON.stringify({
         page: {
           page: page,
@@ -250,22 +258,24 @@ class ManWaBa extends ComicSource {
         },
       });
 
-      let data = await this.fetchJson(url, {
+      let res = await this.fetchJson(url, {
         method: "POST",
         payload,
-      }).then((res) => res.data.list);
-
-      function parseComic(comic) {
-        return new Comic({
-          id: comic.url.split("/").pop(),
-          title: comic.title,
-          subTitle: comic.author,
-          cover: comic.pic,
-          tags: comic.tags.split(","),
-          description: comic.intro,
-          status: comic.status == 0 ? "连载中" : "已完结",
-        });
+      });
+      let data = res.data?.list ?? res.list;
+      if (!Array.isArray(data)) {
+        throw `分类数据格式异常: ${JSON.stringify(res).slice(0, 200)}`;
       }
+
+      const parseComic = (comic) => new Comic({
+        id: String(comic.url ?? comic.id ?? '').split("/").pop(),
+        title: comic.title,
+        subTitle: comic.author,
+        cover: comic.pic ?? comic.cover,
+        tags: this._tags(comic.tags),
+        description: comic.intro,
+        status: comic.status == 0 ? "连载中" : "已完结",
+      });
       return {
         comics: data.map(parseComic),
         maxPage: 100,
@@ -312,15 +322,20 @@ class ManWaBa extends ComicSource {
         page,
         pageSize,
       };
-      let data = await this.fetchJson(url, { params }).then((res) => res.data);
-      let total = data.total;
-      let comics = data.list.map((item) => {
+      let res = await this.fetchJson(url, { params });
+      let data = res.data ?? {};
+      let total = Number(data.total ?? 0);
+      let list = data.list ?? [];
+      if (!Array.isArray(list)) {
+        throw `搜索结果格式异常: ${JSON.stringify(res).slice(0, 200)}`;
+      }
+      let comics = list.map((item) => {
         return new Comic({
-          id: item.id.toString(),
+          id: String(item.id ?? ''),
           title: item.title,
           subTitle: item.author,
-          cover: item.cover,
-          tags: item.tags.split(","),
+          cover: item.cover ?? item.pic,
+          tags: this._tags(item.tags),
           description: item.description,
           status: item.status == 0 ? "连载中" : "已完结",
         });
@@ -354,26 +369,31 @@ class ManWaBa extends ComicSource {
         pageSize: 1,
       };
       let pageRes = await this.fetchJson(chapterApi, { params });
-      let total = pageRes.pagination.total;
+      // 旧写法 pageRes.pagination.total 取错层级（分页在 data 下），会抛 TypeError。
+      let pager = pageRes.data?.pagination ?? pageRes.pagination ?? {};
+      let total = Number(pager.total ?? 0);
 
       let chapterRes = await this.fetchJson(chapterApi, {
         params: {
           ...params,
-          pageSize: total,
+          pageSize: total || 1,
         },
       });
-      let chapterList = chapterRes.data;
+      let chapterList = chapterRes.data?.list ?? chapterRes.data?.chapters ?? chapterRes.list ?? chapterRes.data;
+      if (!Array.isArray(chapterList)) {
+        throw `章节列表格式异常: ${JSON.stringify(chapterRes).slice(0, 200)}`;
+      }
       let chapters = new Map();
       chapterList.forEach((item) => {
-        chapters.set(item.id.toString(), item.title.toString());
+        chapters.set(String(item.id ?? ''), String(item.title ?? ''));
       });
 
       return new ComicDetails({
-        title: data.title.toString(),
-        subTitle: data.author.toString(),
-        cover: data.cover,
+        title: String(data.title ?? ''),
+        subTitle: String(data.author ?? ''),
+        cover: data.cover ?? data.pic,
         tags: {
-          类型: data.tags.split(","),
+          类型: this._tags(data.tags),
           状态: data.status == 0 ? "连载中" : "已完结",
         },
         chapters,
@@ -394,16 +414,18 @@ class ManWaBa extends ComicSource {
         pageSize: 1,
         imageSource: "https://tu.mhttu.cc",
       };
-      let pageNum = await this.fetchJson(imgApi, {
-        params,
-      }).then((res) => res.data.pagination.total);
+      let pageRes = await this.fetchJson(imgApi, { params });
+      let pageNum = Number(pageRes.data?.pagination?.total ?? pageRes.pagination?.total ?? 0);
       let imageRes = await this.fetchJson(imgApi, {
         params: {
           ...params,
-          page_size: pageNum,
+          page_size: pageNum || 1,
         },
-      }).then((res) => res.data.images);
-      let images = imageRes.map((item) => item.url);
+      }).then((res) => res.data?.images ?? []);
+      if (!Array.isArray(imageRes)) {
+        throw `图片列表格式异常: ${JSON.stringify(imageRes).slice(0, 200)}`;
+      }
+      let images = imageRes.map((item) => item.url).filter(Boolean);
       return {
         images,
       };
