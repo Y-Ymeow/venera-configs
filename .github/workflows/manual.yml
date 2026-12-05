@@ -1,14 +1,12 @@
-name: Sync Fork
+name: Sync Upstream Sources
 
 on:
   schedule:
     - cron: "0 3 * * *" # 每天凌晨 3 点自动运行
   workflow_dispatch: # 也允许手动触发
 
-# Ensure the workflow has the permissions needed to push/merge and create PRs.
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   sync:
@@ -18,32 +16,59 @@ jobs:
       - uses: actions/checkout@v4
         with:
           token: ${{ secrets.PERSONAL_TOKEN != '' && secrets.PERSONAL_TOKEN || github.token }}
-      - name: Sync with upstream
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Fetch upstream sources
         run: |
           set -e
-          API_URL="https://api.github.com/repos/venera-app/venera-configs/git/trees/main?recursive=1"
-          FILE_LIST=$(curl -s $API_URL)
-          echo "$FILE_LIST" | jq -r '.tree[].path | select(endswith(".js") or . == "index.json")' | while read -r filepath; do
-            DOWNLOAD_URL="https://raw.githubusercontent.com/venera-app/venera-configs/main/$filepath"
-            mkdir -p "$(dirname "$filepath")"
-            # Use -z to only download if the remote file is newer than the local one.
-            # The local file's timestamp is used for the If-Modified-Since header.
-            # If the local file doesn't exist, it will be downloaded.
-            echo "Checking for updates for $filepath..."
-            curl -s -f -L -o "$filepath" -z "$filepath" "$DOWNLOAD_URL"
-          done
-      - name: Create merged JSON file
-        id: merge_json
+          UPSTREAM_URL="https://github.com/venera-app/venera-configs.git"
+          git remote add upstream "$UPSTREAM_URL" 2>/dev/null || git remote set-url upstream "$UPSTREAM_URL"
+          git fetch --depth=1 upstream +main:refs/remotes/upstream/main
+
+      # 比对本地文件与 upstream-base/ 中的基线：
+      #   本地没改过 -> 直接用上游新版覆盖
+      #   本地改过   -> 三方合并，把本地改动重新应用到上游新版上
+      #   冲突       -> 保留本地文件，输出冲突警告和 artifact
+      - name: Sync files (preserving local modifications)
+        id: sync
+        env:
+          UPSTREAM_REF: upstream/main
+          BASE_DIR: ${{ github.workspace }}/upstream-base
+          CONFLICTS_DIR: ${{ runner.temp }}/venera-sync-conflicts
+        run: node scripts/sync-upstream.js
+
+      - name: Rebuild merge.json
+        # 同名 key 按字段合并：index2.json（本仓库的覆盖配置）优先。
+        run: jq -s 'add | group_by(.key) | map(reduce .[] as $e ({}; . + $e))' index.json index2.json > merge.json
+
+      - name: Check for changes
+        id: changes
         run: |
-          # Combine index.json and index2.json, removing duplicates, and save to merge.json
-          jq -s 'add | unique_by(.key)' index.json index2.json > merge.json
-          echo "changes=$(git status --porcelain=v1 | wc -l)" >> $GITHUB_OUTPUT
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Commit and push changes
-        if: steps.merge_json.outputs.changes > 0
+        if: steps.changes.outputs.changed == 'true'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git add .
+          git add -A
           git commit -m "chore: Sync upstream sources and update merge.json"
           git push
+
+      - name: Upload conflicts
+        if: steps.sync.outputs.conflicts > 0
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-conflicts
+          path: ${{ runner.temp }}/venera-sync-conflicts
+
+      - name: Fail on conflicts
+        if: steps.sync.outputs.conflicts > 0
+        run: |
+          echo "::error::发现 ${{ steps.sync.outputs.conflicts }} 个同步冲突，本地文件已保留，请查看 job summary 和 artifact。"
+          exit 1

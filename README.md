@@ -27,6 +27,23 @@ https://gh-proxy.org/raw.githubusercontent.com/Y-Ymeow/venera-configs/main/merge
   https://gh-proxy.com/https://raw.githubusercontent.com/Y-Ymeow/venera-configs/refs/heads/main/merge.json
   ```
 
+## 同步上游与本地修改保护
+
+仓库每天凌晨 3 点从 `venera-app/venera-configs` 同步 `.js` 源文件和 `index.json`，但**不会直接覆盖本仓库的修改**：
+
+- `upstream-base/` 保存每个上游文件的原始基线（请勿手动编辑）
+- 本地文件与基线一致 → 直接用上游新版覆盖
+- 本地文件与基线不同 → 说明有本地改动，会把本地改动三方合并到上游新版上
+- 合并冲突 → 保留本地文件不动，在 Action 的 summary 里报警并上传冲突文件 artifact
+
+修改上游已有的源时：
+
+1. 直接编辑对应的 `.js` 文件（本地文件无需特殊标记，改动会被自动识别并保护）
+2. 在 `index2.json` 中给同名 `key` 添加/更新条目来提升版本号；合并 `merge.json` 时 `index2.json` 的字段优先于 `index.json`
+3. 提交后同步任务会保留你的修改，并在上游更新时尝试自动合并
+
+如果想放弃某个文件的本地修改、完全回到上游版本，删除该本地文件即可（下次同步会自动重新下载并更新基线）。
+
 ## 创建新配置
 
 1. 下载 `_template_.js` 和 `_venera_.js` 文件，放入同一目录

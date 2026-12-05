@@ -29,6 +29,11 @@ function isConfigFile(filePath) {
   if (!filePath.endsWith(".js")) {
     return false;
   }
+  // 同步基线、工具脚本不是漫画源配置
+  const normalized = filePath.split(path.sep).join("/");
+  if (normalized.startsWith("upstream-base/") || normalized.startsWith("scripts/")) {
+    return false;
+  }
   const baseName = path.basename(filePath);
   return !baseName.startsWith("_");
 }
