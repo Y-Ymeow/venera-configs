@@ -41,9 +41,7 @@ class Baihehui extends ComicSource {
         login: async (username, password) => {
             Network.deleteCookies("https://www.yamibo.com");
             // 1. GET 登录页，保存 PHPSESSID 和 _csrf-frontend
-            let resGet = await Network.get("https://www.yamibo.com/user/login", {
-                headers: { "User-Agent": "Mozilla/5.0" }
-            });
+            let resGet = await Network.get("https://www.yamibo.com/user/login");
             if (resGet.status !== 200) throw "无法打开登录页";
 
             // 1.1 提取并保存 GET 返回的 Set-Cookie
@@ -82,7 +80,6 @@ class Baihehui extends ComicSource {
                 {
                     "Content-Type": "application/x-www-form-urlencoded",
                     "Referer": "https://www.yamibo.com/user/login",
-                    "User-Agent": "Mozilla/5.0"
                 },
                 form
             );
@@ -279,9 +276,7 @@ explore = [
             }
 
             // 发起请求
-            let res = await Network.get(url, {
-                headers: { "User-Agent": "Mozilla/5.0" }
-            });
+            let res = await Network.get(url);
             if (res.status !== 200) {
                 throw `Invalid status code: ${res.status}`;
             }
@@ -429,11 +424,7 @@ explore = [
          */
         load: async (keyword, options, page) => {
             let url = `https://www.yamibo.com/search/manga?SearchForm%5Bkeyword%5D=${encodeURIComponent(keyword)}&page=${page}`;
-    let res = await Network.get(url, {
-        headers: {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/114.0"
-        }
-    });
+    let res = await Network.get(url);
 
     if (res.status !== 200) {
         throw `Invalid status code: ${res.status}`;
@@ -569,11 +560,7 @@ explore = [
         },
         loadComments: async (comicId, subId, page, replyTo) => {
             let url = `${this.baseUrl}/manga/${comicId}?dp-1-page=${page}`;
-            let res = await Network.get(url, {
-                headers: {
-                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/114.0"
-                }
-            });
+            let res = await Network.get(url);
 
             if (res.status !== 200) {
                 throw `Invalid status code: ${res.status}`;
@@ -619,11 +606,7 @@ explore = [
 
         loadEp: async (comicId, epId) => {
             let baseUrl = `https://www.yamibo.com/manga/view-chapter?id=${epId}`;
-    let res = await Network.get(`${baseUrl}&page=1`, {
-        headers: {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/114.0"
-        }
-    });
+    let res = await Network.get(`${baseUrl}&page=1`);
 
     if (res.status !== 200) {
         throw `Invalid status code: ${res.status}`;
@@ -640,11 +623,7 @@ explore = [
     // 循环抓取所有页面的图片
     for (let page = 1; page <= maxPage; page++) {
         let pageUrl = `${baseUrl}&page=${page}`;
-        let pageRes = await Network.get(pageUrl, {
-            headers: {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/114.0"
-            }
-        });
+        let pageRes = await Network.get(pageUrl);
 
         if (pageRes.status !== 200) {
             throw `Invalid status code on page ${page}: ${pageRes.status}`;

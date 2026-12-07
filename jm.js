@@ -37,12 +37,6 @@ class JM extends ComicSource {
     // 服务器会为同一分流随机分配域名，所以这只是最近一次的结果，不是固定对应关系
     static imageHosts = {}
 
-    static ua = "Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36"
-
-    get ua() {
-        return JM.ua;
-    }
-
     get apiDomains() {
         return JM.apiDomains ?? JM.fallbackServers
     }
@@ -96,7 +90,6 @@ class JM extends ComicSource {
             "Sec-Fetch-Storage-Access": "active",
             "token": Convert.hexEncode(token),
             "tokenparam": `${time},${JM.jmVersion}`,
-            "User-Agent": this.ua,
         }
     }
 
@@ -111,7 +104,6 @@ class JM extends ComicSource {
             "Sec-Fetch-Mode": "no-cors",
             "Sec-Fetch-Site": "cross-site",
             "Sec-Fetch-Storage-Access": "active",
-            "User-Agent": this.ua,
             "X-Requested-With": JM.jmPkgName,
         }
     }

@@ -7,9 +7,6 @@ class Manhwa18cc extends ComicSource {
   url =
     "https://gh-proxy.com/https://raw.githubusercontent.com/Y-Ymeow/venera-configs/main/manhwa18cc.js";
 
-  ua =
-    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
-
   explore = [
     // 探索页配置
     {
@@ -520,7 +517,6 @@ class Manhwa18cc extends ComicSource {
         url: url,
         headers: {
           Referer: this.loadSetting("baseUrl") || "https://manhwa18.cc",
-          "User-Agent": this.ua,
           Pragma: "no-cache",
         },
       };

@@ -125,8 +125,7 @@ class Nhentai extends ComicSource {
         return {
             url,
             headers: {
-                "Referer": "https://nhentai.net/",
-                "User-Agent": "Mozilla/5.0"
+                "Referer": "https://nhentai.net/"
             }
         }
     }

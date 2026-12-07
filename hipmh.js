@@ -9,8 +9,6 @@ class Hipmh extends ComicSource {
     coverBaseUrl = "https://cover.s3imgs.top"
     readerBaseUrl = "https://reader.hipmh.top"
 
-    userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-
     // 图片解码相关常量
     srcTable = "_-9876543210abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
     tgtTable = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
@@ -196,7 +194,6 @@ class Hipmh extends ComicSource {
     // 获取请求头
     getJsonHeaders = () => {
         return {
-            "User-Agent": this.userAgent,
             "Accept": "application/json, text/plain, */*"
         }
     }
@@ -388,7 +385,7 @@ class Hipmh extends ComicSource {
         loadEp: async (comicId, epId) => {
             // 先获取阅读页面
             const readUrl = `${this.readerBaseUrl}/chapter/${epId}`
-            const readRes = await Network.get(readUrl, { "User-Agent": this.userAgent })
+            const readRes = await Network.get(readUrl)
 
             if (readRes.status !== 200) {
                 throw `阅读页面请求失败: ${readRes.status}`
@@ -440,7 +437,6 @@ class Hipmh extends ComicSource {
                 url: newUrl,
                 method: "GET",
                 headers: {
-                    "User-Agent": this.userAgent,
                     "Referer": this.readerBaseUrl,
                     "Accept": "image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
                 }
@@ -452,7 +448,6 @@ class Hipmh extends ComicSource {
                 url: url,
                 method: "GET",
                 headers: {
-                    "User-Agent": this.userAgent,
                     "Referer": "https://m.hipmh.com/"
                 }
             }

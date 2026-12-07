@@ -23,7 +23,6 @@ class ManHuaGui extends ComicSource {
         'x-requested-with': 'XMLHttpRequest',
         'origin': this.baseUrl,
         'referer': `${this.baseUrl}/`,
-        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36'
       };
       let body = `txtUserName=${encodeURIComponent(username)}&txtPassword=${encodeURIComponent(password)}`;
       let res = await Network.post(`${this.baseUrl}/tools/submit_ajax.ashx?action=user_login`, headers, body);

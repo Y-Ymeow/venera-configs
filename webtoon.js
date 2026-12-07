@@ -195,8 +195,6 @@ class WebtoonComicSource extends ComicSource {
 
           const res = await Network.get(trendingUrl, {
             Referer: `https://www.webtoons.com/${lang}/`,
-            "User-Agent":
-              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
           });
 
           if (res.status === 200) {
@@ -267,8 +265,6 @@ class WebtoonComicSource extends ComicSource {
 
           const res = await Network.get(latestUrl, {
             Referer: `https://www.webtoons.com/${lang}/`,
-            "User-Agent":
-              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
           });
 
           if (res.status === 200) {
@@ -580,8 +576,6 @@ class WebtoonComicSource extends ComicSource {
 
       const res = await Network.get(url, {
         Referer: `https://www.webtoons.com/${lang}/`,
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
       });
 
       if (res.status !== 200) {
@@ -706,8 +700,6 @@ class WebtoonComicSource extends ComicSource {
 
         const res = await Network.get(url, {
           Referer: `https://www.webtoons.com/${lang}/`,
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
         });
 
         if (res.status !== 200) {
@@ -799,8 +791,6 @@ class WebtoonComicSource extends ComicSource {
 
       const res = await Network.get(url, {
         Referer: `https://www.webtoons.com/${lang}/`,
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
       });
 
       if (res.status !== 200) {
@@ -929,8 +919,6 @@ class WebtoonComicSource extends ComicSource {
         // Get comic details from the web page
         const webRes = await Network.get(url, {
           Referer: `https://m.webtoons.com/${lang}/`,
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
         });
 
         if (webRes.status !== 200) {
@@ -987,8 +975,6 @@ class WebtoonComicSource extends ComicSource {
         const response = await fetch(apiUrl, {
           headers: {
             Referer: "https://m.webtoons.com/",
-            "User-Agent":
-              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
           },
         });
 
@@ -1081,8 +1067,6 @@ class WebtoonComicSource extends ComicSource {
       // Load the viewer page to get the images
       const viewerRes = await Network.get(viewerUrl, {
         Referer: comicId, // Use the comic URL as referer
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
       });
 
       if (viewerRes.status !== 200) {
@@ -1176,8 +1160,6 @@ class WebtoonComicSource extends ComicSource {
         url,
         headers: {
           Referer: "https://www.webtoons.com/",
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
         },
       });
     },
@@ -1195,8 +1177,6 @@ class WebtoonComicSource extends ComicSource {
         url,
         headers: {
           Referer: "https://www.webtoons.com/",
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
         },
       });
     },

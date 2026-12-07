@@ -17,7 +17,6 @@ class Komiic extends ComicSource {
         let token = this.loadData('token')
         let headers = {
             'Referer': 'https://komiic.com/',
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
             'Content-Type': 'application/json'
         }
         if (token) {
@@ -436,7 +435,6 @@ class Komiic extends ComicSource {
         onImageLoad: (url, comicId, epId) => {
             return {
                 headers: {
-                    'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
                     'referer': `https://komiic.com/comic/${comicId}/chapter/${epId}/images/all`
                 }
             }

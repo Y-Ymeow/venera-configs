@@ -29,7 +29,6 @@ class MH18 extends ComicSource {
 
   get headers() {
     return {
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:144.0) Gecko/20100101 Firefox/144.0",
       "Referer": this.baseUrl
     };
   }

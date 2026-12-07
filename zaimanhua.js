@@ -10,7 +10,6 @@ class Zaimanhua extends ComicSource {
   // 初始化请求头
   init() {
     this.headers = {
-      "User-Agent": "Mozilla/5.0 (Linux; Android) Mobile",
       "authorization": `Bearer ${this.loadData("token") || ""}`,
     };
   }

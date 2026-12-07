@@ -454,11 +454,7 @@ class YKMHSource extends ComicSource {
                 targetUrl += '/';
             }
 
-            let res = await Network.get(targetUrl, {
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Mobile Safari/537.36 Edg/139.0.0.0'
-                }
-            });
+            let res = await Network.get(targetUrl);
             if (res.status !== 200) {
                 throw `请求失败，状态码: ${res.status}，URL: ${targetUrl}`;
             }
@@ -794,11 +790,7 @@ class YKMHSource extends ComicSource {
             } else if (chapterUrl.startsWith('https://www.ykmh.net/')) {
                 chapterUrl = chapterUrl.replace('https://www.ykmh.net/', 'https://m.ykmh.net/');
             }
-            let res = await Network.get(chapterUrl, {
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0 Mobile/15E148 Safari/604.1'
-                }
-            });
+            let res = await Network.get(chapterUrl);
             if (res.status !== 200) {
                 throw `请求章节失败，状态码: ${res.status}`;
             }

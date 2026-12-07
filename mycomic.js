@@ -4,10 +4,7 @@ const BASE_URL = "https://mycomic.com/cn";
 const CDN_URL = "https://biccam.com";
 const REFERER = "https://mycomic.com/";
 
-const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-
 const headers = {
-    "User-Agent": UA,
     "Referer": REFERER,
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
     "Accept-Language": "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7",
@@ -653,7 +650,6 @@ class MyComic extends ComicSource {
                 url: url,
                 headers: {
                     "Referer": REFERER,
-                    "User-Agent": UA,
                     "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
                     "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
                     "Sec-Fetch-Dest": "image",
@@ -668,7 +664,6 @@ class MyComic extends ComicSource {
                 url: url,
                 headers: {
                     "Referer": REFERER,
-                    "User-Agent": UA,
                     "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
                     "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
                     "Sec-Fetch-Dest": "image",

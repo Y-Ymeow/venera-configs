@@ -718,9 +718,7 @@ class Ikm extends ComicSource {
   url = "https://cdn.jsdelivr.net/gh/venera-app/venera-configs@main/ikmmh.js";
   // 常量定义
   static baseUrl = "https://www.ikmmh.com";
-  static Mobile_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
   static webHeaders = {
-    "User-Agent": Ikm.Mobile_UA,
     "Accept":
       "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
     "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
@@ -733,7 +731,6 @@ class Ikm extends ComicSource {
     "Upgrade-Insecure-Requests": "1",
   };
   static imageHeaders = {
-    "User-Agent": Ikm.Mobile_UA,
     "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
     "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
     "Cache-Control": "no-cache",
@@ -742,7 +739,6 @@ class Ikm extends ComicSource {
     "Sec-Fetch-Mode": "no-cors",
   };
   static jsonHead = {
-    "User-Agent": Ikm.Mobile_UA,
     "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
     "Accept": "application/json, text/javascript, */*; q=0.01",
     "Accept-Encoding": "gzip",
