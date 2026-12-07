@@ -7,7 +7,7 @@ class MangaDistrictComicSource extends ComicSource {
   // unique id of the source
   key = "manga_district";
 
-  version = "1.0.3";
+  version = "1.0.4";
 
   minAppVersion = "1.4.0";
 
@@ -1140,31 +1140,47 @@ class MangaDistrictComicSource extends ComicSource {
 
       const document = new HtmlDocument(res.body);
 
-      // Extract comic details
+      // Extract comic details (new mtp-* title page + classic Madara layout)
       const titleElement = document.querySelector(
-        "div.post-title h3, div.post-title h1, #manga-title > h1",
+        "h1.mtp-title, div.post-title h3, div.post-title h1, #manga-title > h1",
       );
       const title = titleElement ? titleElement.text.trim() : "Unknown Title";
 
-      const thumbnailElement = document.querySelector("div.summary_image img");
+      const thumbnailElement = document.querySelector(
+        ".mtp-cover img, div.summary_image img",
+      );
       const cover = thumbnailElement ? this.getImageUrl(thumbnailElement) : "";
 
       const descriptionElement = document.querySelector(
-        "div.description-summary div.summary__content, div.summary_content div.post-content_item > h5 + div, div.summary_content div.manga-excerpt",
+        "#mtp-summary .mtp-clamp-body, div.description-summary div.summary__content, div.summary_content div.post-content_item > h5 + div, div.summary_content div.manga-excerpt",
       );
       const description = descriptionElement
         ? descriptionElement.text.trim()
         : "";
 
+      let author = "Unknown Author";
       const authorElement = document.querySelector(
         "div.author-content > a, div.manga-authors > a",
       );
-      const author = authorElement
-        ? authorElement.text.trim()
-        : "Unknown Author";
+      if (authorElement) {
+        author = authorElement.text.trim();
+      } else {
+        const creditElements = document.querySelectorAll(".mtp-credits .mtp-credit");
+        for (let i = 0; i < creditElements.length; i++) {
+          const credit = creditElements[i];
+          const label = credit.querySelector("dt");
+          if (label && label.text.toLowerCase().includes("author")) {
+            const value = credit.querySelector("dd a, dd");
+            if (value) {
+              author = value.text.trim();
+              break;
+            }
+          }
+        }
+      }
 
       const statusElement = document.querySelector(
-        "div.summary-content, .post-status div",
+        ".mtp-status, .post-status",
       );
       let status = "Unknown";
       if (statusElement) {
@@ -1179,11 +1195,17 @@ class MangaDistrictComicSource extends ComicSource {
         else if (statusText.includes("canceled")) status = "Cancelled";
       }
 
-      const genreElements = document.querySelectorAll("div.genres-content a");
+      const genreElements = document.querySelectorAll(
+        ".mtp-genres a.mtp-chip, div.genres-content a",
+      );
       const genres = Array.from(genreElements).map((el) => el.text.trim());
 
       // Extract alternative names
       let altNames = "";
+      const altElement = document.querySelector(".mtp-alt .mtp-clamp-body");
+      if (altElement) {
+        altNames = altElement.text.trim();
+      }
       const altNameElements = document.querySelectorAll(".post-content_item");
       for (const element of Array.from(altNameElements)) {
         const heading = element.querySelector("h5, .summary-heading");
@@ -1203,14 +1225,24 @@ class MangaDistrictComicSource extends ComicSource {
       }
 
       // Get chapters
-      const chapterElements = document.querySelectorAll("li.wp-manga-chapter");
+      const chapterElements = document.querySelectorAll(
+        "li.mtp-ch, li.wp-manga-chapter",
+      );
       const chapters = [];
       for (let i = 0; i < chapterElements.length; i++) {
         const element = chapterElements[i];
-        const linkElement = element.querySelector("a");
-        if (linkElement) {
-          const chapterTitle = linkElement.text.trim();
-          const chapterUrl = linkElement.attributes["href"];
+        const elementClass = element.attributes["class"] || "";
+        const isNewLayout = elementClass.includes("mtp-ch");
+        const linkElement = element.querySelector(
+          isNewLayout ? "a.mtp-ch-a" : "a",
+        );
+        if (!linkElement) continue;
+        const chapterUrl = linkElement.attributes["href"];
+        if (chapterUrl) {
+          const nameElement = linkElement.querySelector(".mtp-ch-nm");
+          const chapterTitle = nameElement
+            ? nameElement.text.trim()
+            : linkElement.text.trim();
 
           // Extract chapter number from URL if possible
           const chapterNumberMatch = chapterUrl.match(
@@ -1221,8 +1253,17 @@ class MangaDistrictComicSource extends ComicSource {
             : i + 1;
 
           // Get release date
-          const dateElement = element.querySelector("span.timediff");
-          const releaseDate = dateElement ? dateElement.text.trim() : "";
+          const dateElement = element.querySelector("span.timediff, time");
+          let releaseDate = "";
+          if (dateElement) {
+            const datedLink = dateElement.querySelector("a");
+            releaseDate = (
+              dateElement.attributes["datetime"] ||
+              (datedLink && datedLink.attributes["title"]) ||
+              dateElement.text ||
+              ""
+            ).trim();
+          }
 
           chapters.push({
             id: this.extractChapterSlug(chapterUrl),
@@ -1233,17 +1274,20 @@ class MangaDistrictComicSource extends ComicSource {
         }
       }
 
+      // Chapters are listed newest first; remember the latest date before reversing
+      const latestChapterDate = chapters.length > 0 ? chapters[0].date : "";
+
       let chaptersList = new Map();
 
       chapters.reverse().forEach((e) => {
         chaptersList.set(e.id, e.title);
       });
 
-      // Get update time from first chapter
+      // Get update time from the latest chapter
       let updateTime = "";
       if (chapters.length > 0) {
-        // Try to get the date from the first chapter's date field
-        const firstChapterDate = chapters[0].date;
+        // Try to get the date from the latest chapter's date field
+        const firstChapterDate = latestChapterDate;
         if (firstChapterDate && firstChapterDate.length > 0) {
           // Parse date string in format like "October 5, 2025"
           // First, try to parse it as is
@@ -1496,23 +1540,31 @@ class MangaDistrictComicSource extends ComicSource {
   // Helper method to generate manga URL from slug
   generateMangaUrl = (slug, chapter = null) => {
     if (chapter) {
-      return `${this.baseUrl}/title/${slug}/${chapter}/`;
+      return `${this.baseUrl}/series/${slug}/${chapter}/`;
     }
-    return `${this.baseUrl}/title/${slug}`;
+    return `${this.baseUrl}/series/${slug}/`;
   };
 
   // Helper method to get image URL from element
   getImageUrl = (element) => {
-    // Check for various attribute values that might contain the image URL
-    let url =
-      element.attributes["src"] ||
-      element.attributes["data-src"] ||
-      element.attributes["data-lazy-src"] ||
-      element.attributes["data-cfsrc"] ||
-      element.attributes["abs:src"] ||
-      element.attributes["abs:data-src"] ||
-      element.attributes["abs:data-lazy-src"] ||
-      element.attributes["abs:data-cfsrc"];
+    // The new title page uses a data: placeholder in src, with the real
+    // cover URL kept in data-default-src / data-mature-static.
+    const candidates = [
+      element.attributes["src"],
+      element.attributes["data-src"],
+      element.attributes["data-lazy-src"],
+      element.attributes["data-cfsrc"],
+      element.attributes["abs:src"],
+      element.attributes["abs:data-src"],
+      element.attributes["abs:data-lazy-src"],
+      element.attributes["abs:data-cfsrc"],
+      element.attributes["data-default-src"],
+      element.attributes["data-mature-static"],
+    ];
+    const usable = candidates.filter(
+      (value) => value && !value.startsWith("data:"),
+    );
+    let url = usable.length > 0 ? usable[0] : "";
 
     // If none of the common attributes have a value, try srcset
     if (!url || url === "") {
