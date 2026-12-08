@@ -2,7 +2,7 @@
 class Manwa extends ComicSource {
   name = "漫蛙";
   key = "manwa";
-  version = "2.0.0";
+  version = "2.0.1";
   minAppVersion = "1.5.0";
 
   url =
@@ -26,21 +26,22 @@ class Manwa extends ComicSource {
   // fetchHtml 自动切换线路成功后记住可用域名，后续请求复用
   _base = null;
 
-  get settings() {
+  // 必须是实例字段，不能写成 `get settings()`：
+  // web-system-rust 的运行时基类会先把 settings 初始化为「已保存的设置值」，
+  // 原型上的 getter 会被这个自有字段遮住，设置面板就会把键值对象的每个 key
+  // 当成设置项渲染（只剩 imageSource / cache 之类的输入框）。
+  // 用字段初始化器仍然可以在加载时读取已保存域名，动态生成选项。
+  settings = (() => {
     let lineOpts = Manwa.LINES.map((host, i) => ({
       value: host,
       text: `线路${i + 1} ${host}${i === Manwa.LINES.length - 1 ? "（非大陆）" : ""}`,
     }));
     // 保留用户自定义域名和「刷新域名列表」保存的域名
-    try {
-      let saved = JSON.parse(this.loadData("domains") || "[]");
-      for (let d of saved) {
-        let host = String(d).replace(/^https?:\/\//i, "").replace(/\/+$/, "");
-        if (host && !lineOpts.some((o) => o.value === host)) {
-          lineOpts.push({ value: host, text: host });
-        }
+    for (let host of this.savedDomains()) {
+      if (!lineOpts.some((o) => o.value === host)) {
+        lineOpts.push({ value: host, text: host });
       }
-    } catch (e) {}
+    }
     try {
       let cur = this.loadSetting("line");
       if (cur && !lineOpts.some((o) => o.value === cur)) {
@@ -81,11 +82,21 @@ class Manwa extends ComicSource {
         options: lineOpts,
         default: Manwa.LINES[0],
       },
+      customLine: {
+        title: "自定义线路域名（优先级最高，留空则用上面选的线路）",
+        type: "input",
+        default: "",
+      },
       imageHost: {
         title: "章节图源",
         type: "select",
         options: imgOpts,
         default: "newmwtuyuan27.cc",
+      },
+      customImageHost: {
+        title: "自定义图源域名（优先级最高，留空则用上面选的图源）",
+        type: "input",
+        default: "",
       },
       imageSource: {
         title: "图片版本参数",
@@ -162,18 +173,45 @@ class Manwa extends ComicSource {
         },
       },
     };
+  })()
+
+  // 已保存的域名列表：web-system-rust 会把 JSON 解好返回，Venera 返回字符串，两者都兼容
+  savedDomains() {
+    let saved = null;
+    try { saved = this.loadData("domains"); } catch (e) {}
+    if (typeof saved === "string") {
+      try { saved = JSON.parse(saved); } catch (e) { saved = null; }
+    }
+    if (!Array.isArray(saved)) return [];
+    return saved
+      .map((d) => String(d).replace(/^https?:\/\//i, "").replace(/\/+$/, ""))
+      .filter(Boolean);
   }
 
-  // 线路以 line 设置为准；兼容旧版本存在 manwa_domain 里的完整 URL
+  // 线路以自定义域名 > line 选择 > 旧版 manwa_domain 为准
   get line() {
     let line = "";
-    try { line = this.loadSetting("line") || ""; } catch (e) {}
+    try { line = this.loadSetting("customLine") || ""; } catch (e) {}
+    if (!line) {
+      try { line = this.loadSetting("line") || ""; } catch (e) {}
+    }
     if (!line) {
       try { line = this.loadData(this.#domain_key) || ""; } catch (e) {}
     }
     line = String(line || "").replace(/^https?:\/\//i, "").replace(/\/+$/, "");
     if (line && line !== "manwaue.cc" && /^[\w.-]+$/.test(line)) return line;
     return Manwa.LINES[0];
+  }
+
+  // 图片域名：自定义图源 > 图源选择 > 默认
+  get imageHostName() {
+    let host = "";
+    try { host = this.loadSetting("customImageHost") || ""; } catch (e) {}
+    if (!host) {
+      try { host = this.loadSetting("imageHost") || ""; } catch (e) {}
+    }
+    host = String(host || "").replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+    return host || "newmwtuyuan27.cc";
   }
 
   get domain() {
@@ -187,10 +225,7 @@ class Manwa extends ComicSource {
 
   // 登录/收藏请求固定走设置里的线路，避免自动切换线路后丢失登录态
   get _favBase() {
-    let line = "";
-    try { line = this.loadSetting("line") || ""; } catch (e) {}
-    line = String(line || "").replace(/^https?:\/\//i, "").replace(/\/+$/, "");
-    return "https://" + (line || this.line);
+    return "https://" + this.line;
   }
 
   get ua() {
@@ -395,13 +430,25 @@ class Manwa extends ComicSource {
     return m ? m[1] : "";
   }
 
-  // 设置存在 data.settings 下
+  // 设置存在 data.settings 下（兼容 Venera）
   _saveSetting(key, value) {
     try {
       const st = this.loadData("settings") || {};
       st[key] = value;
       this.saveData("settings", st);
     } catch (e) {}
+  }
+
+  // 写设置：web-system-rust 有 saveSetting，必须走它；
+  // Venera 没有这个 API，退回写 data.settings。
+  async _setSetting(key, value) {
+    try {
+      if (typeof this.saveSetting === "function") {
+        await this.saveSetting(key, value);
+        return;
+      }
+    } catch (e) {}
+    this._saveSetting(key, value);
   }
 
   // 把登录线的 cookie 同步到所有线路
@@ -480,13 +527,7 @@ class Manwa extends ComicSource {
           .filter(Boolean);
       }
     } catch (e) {}
-    try {
-      const saved = JSON.parse(this.loadData("domains") || "[]");
-      for (const d of saved) {
-        const h = String(d).replace(/^https?:\/\//i, "").replace(/\/+$/, "");
-        if (h) lines.push(h);
-      }
-    } catch (e) {}
+    for (const h of this.savedDomains()) lines.push(h);
     lines = lines.concat(Manwa.LINES.slice());
     lines = lines.filter((h, i, a) => a.indexOf(h) === i);
 
@@ -526,8 +567,10 @@ class Manwa extends ComicSource {
     const okImgs = imgRes.filter((x) => x.ok).sort((a, b) => a.ms - b.ms);
     const bestImg = okImgs.length ? okImgs[0] : { host: imgHosts[0], ms: 0 };
 
-    this._saveSetting("line", bestLine.host);
-    this._saveSetting("imageHost", bestImg.host);
+    await this._setSetting("line", bestLine.host);
+    await this._setSetting("customLine", "");
+    await this._setSetting("imageHost", bestImg.host);
+    await this._setSetting("customImageHost", "");
     this.saveData(this.#domain_key, "https://" + bestLine.host);
     this._base = null;
 
@@ -539,34 +582,45 @@ class Manwa extends ComicSource {
     );
   }
 
-  // /static/upload/ 路径的图片需要换到可用图床域名
+  // /static/upload/ 与 /static/upload2/ 的图片都换到可用图床域名
   fixImageUrl(url) {
     if (!url) return url;
-    const s = String(url);
-    if (s.indexOf("/static/upload/") < 0) return s;
-    let host = "";
-    try { host = this.loadSetting("imageHost") || ""; } catch (e) {}
-    if (!host) host = this.line;
-    return s.replace(/^https?:\/\/[^\/]+/, "https://" + host);
+    let s = String(url);
+    if (s.startsWith("//")) s = "https:" + s;
+    const host = this.imageHostName;
+    if (s.startsWith("/")) return "https://" + host + s;
+    if (/\/static\/upload\d*\//i.test(s)) {
+      return s.replace(/^https?:\/\/[^\/]+/i, "https://" + host);
+    }
+    return s;
   }
 
   // 相对路径封面补全：优先当前图源，其次当前线路
   resolveCover(url) {
     if (!url) return "";
     const s = String(url);
-    if (/^https?:\/\//i.test(s)) return this.fixImageUrl(s);
-    let host = "";
-    try { host = this.loadSetting("imageHost") || ""; } catch (e) {}
-    if (!host) host = this.line;
-    return "https://" + host + (s.startsWith("/") ? s : "/" + s);
+    if (/^https?:\/\//i.test(s) || s.startsWith("//")) return this.fixImageUrl(s);
+    return "https://" + this.imageHostName + (s.startsWith("/") ? s : "/" + s);
   }
 
-  // 章节图 AES-128-CBC，key=iv；解密后校验魔数，失败则原样返回
-  decryptImage(bytes) {
+  // 章节图 AES-128-CBC，key=iv。
+  // 注意：web-system-rust 的 Convert.decryptAesCbc 是异步的（返回 Promise），
+  // 旧版按同步写会把 Promise 当成字节数组，导致所有加密图解密失败。
+  async decryptImage(bytes) {
     try {
+      const raw = new Uint8Array(bytes);
+      if (!raw.length || raw.length % 16 !== 0) return bytes; // 密文必是 16 的倍数
       const keyBytes = Convert.encodeUtf8("my2ecret782ecret");
-      const dec = Convert.decryptAesCbc(bytes, keyBytes, keyBytes);
-      let plain = new Uint8Array(dec);
+      const dec = await Convert.decryptAesCbc(bytes, keyBytes, keyBytes);
+      const plain = new Uint8Array(dec);
+      const isImg = (b) =>
+        (b[0] === 0xff && b[1] === 0xd8) ||
+        (b[0] === 0x89 && b[1] === 0x50) ||
+        (b[0] === 0x52 && b[1] === 0x49) ||
+        (b[0] === 0x47 && b[1] === 0x49) ||
+        (b[0] === 0x42 && b[1] === 0x4d);
+      if (isImg(plain)) return dec;
+      // 部分服务端带 PKCS#7 padding，去掉后再试
       if (plain.length >= 1 && plain.length % 16 === 0) {
         const pad = plain[plain.length - 1];
         if (pad >= 1 && pad <= 16 && pad <= plain.length) {
@@ -574,17 +628,13 @@ class Manwa extends ComicSource {
           for (let i = plain.length - pad; i < plain.length; i++) {
             if (plain[i] !== pad) { valid = false; break; }
           }
-          if (valid) plain = plain.slice(0, plain.length - pad);
+          if (valid) {
+            const trimmed = plain.slice(0, plain.length - pad);
+            if (isImg(trimmed)) return trimmed.buffer;
+          }
         }
       }
-      const isImg =
-        (plain[0] === 0xff && plain[1] === 0xd8) ||
-        (plain[0] === 0x89 && plain[1] === 0x50) ||
-        (plain[0] === 0x52 && plain[1] === 0x49) ||
-        (plain[0] === 0x47 && plain[1] === 0x49) ||
-        (plain[0] === 0x42 && plain[1] === 0x4d);
-      if (!isImg) return bytes;
-      return plain.buffer;
+      return bytes; // 明文图或未加密，原样返回
     } catch (e) {
       return bytes;
     }
@@ -692,9 +742,20 @@ class Manwa extends ComicSource {
         }
       } catch (e) {}
     }
-    if (!domains.length) throw new Error("未找到可用域名");
+    if (!domains.length) throw new Error("未找到可用域名，请手动填写自定义线路域名");
     this.saveData("domains", JSON.stringify(domains));
-    UI.showMessage("域名列表已刷新");
+
+    // 刷新后立刻让用户挑一个，避免「刷新了但设置里没变化」
+    let idx = domains.indexOf(this.line);
+    if (idx < 0) idx = 0;
+    const picked = await UI.showSelectDialog("选择一个可用域名", domains, idx);
+    if (picked == null) return "域名列表已刷新（未切换）";
+    const host = String(domains[picked]).replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+    await this._setSetting("line", host);
+    await this._setSetting("customLine", "");
+    this.saveData(this.#domain_key, "https://" + host);
+    this._base = null;
+    return "已切换线路至 " + host;
   }
 
   async init() {

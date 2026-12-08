@@ -112,7 +112,7 @@
     "name": "禁漫天堂",
     "fileName": "jm.js",
     "key": "jm",
-    "version": "1.4.1",
+    "version": "1.4.2",
     "description": "禁漫天堂漫畫源, 不能使用時請嘗試切換分流"
   },
   {
@@ -169,7 +169,7 @@
     "name": "漫蛙",
     "fileName": "manwa.js",
     "key": "manwa",
-    "version": "2.0.0"
+    "version": "2.0.1"
   },
   {
     "name": "漫蛙吧",

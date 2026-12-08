@@ -7,7 +7,7 @@ class JM extends ComicSource {
     // unique id of the source
     key = "jm"
 
-    version = "1.4.1"
+    version = "1.4.2"
 
     minAppVersion = "1.5.0"
 
@@ -996,7 +996,9 @@ class JM extends ComicSource {
     console.log(setting1Value)
     ```
      */
-    get settings() {
+    // 必须是实例字段：`get settings()` 会被 web-system-rust 基类的
+    // `settings = settingsData` 遮住，设置面板会把已保存的键值当设置定义渲染。
+    settings = (() => {
         // 选项的 value 仍是序号（兼容已保存的设置），显示文字不直接用序号
         // API 域名：显示当前线路的具体域名
         let apiDomainOptions = this.apiDomains.map((domain, i) => ({
@@ -1005,7 +1007,7 @@ class JM extends ComicSource {
         }))
         // 图片分流：显示"图源N"，已知时附上最近一次解析到的域名
         let imageStreamOptions = [1, 2, 3, 4].map((i) => {
-            let name = `${this.translate('Image Source')} ${i}`
+            let name = `图源 ${i}`
             let host = JM.imageHosts[String(i)]
             return {
                 value: String(i),
@@ -1064,7 +1066,7 @@ class JM extends ComicSource {
                 callback: () => this.dailyCheckIn()
             },
         }
-    }
+    })()
 
     // [Optional] translations for the strings in this config
     translation = {
