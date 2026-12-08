@@ -7,7 +7,7 @@ class JM extends ComicSource {
     // unique id of the source
     key = "jm"
 
-    version = "1.4.2"
+    version = "1.4.3"
 
     minAppVersion = "1.5.0"
 
@@ -60,6 +60,18 @@ class JM extends ComicSource {
 
     isNum(str) {
         return /^\d+$/.test(str)
+    }
+
+    // Venera 提供 translate；web-system-rust 没有，退回本地翻译表或中文默认值
+    _safeTranslate(key, fallback) {
+        try {
+            if (typeof this.translate === "function") return this.translate(key)
+        } catch (e) {}
+        try {
+            const t = this.translation?.zh_CN?.[key]
+            if (t) return t
+        } catch (e) {}
+        return fallback ?? key
     }
 
     get baseHeaders() {
@@ -713,7 +725,8 @@ class JM extends ComicSource {
         loadFolders: async (comicId) => {
             let res = await this.get(`${this.baseUrl}/favorite`)
             let folders = {
-                "0": this.translate("All")
+                // web-system-rust 没有 this.translate，Venera 有；两边都要能用
+                "0": this._safeTranslate("All", "全部")
             }
             let json = JSON.parse(res)
             for (let e of json.folder_list) {
@@ -1007,7 +1020,7 @@ class JM extends ComicSource {
         }))
         // 图片分流：显示"图源N"，已知时附上最近一次解析到的域名
         let imageStreamOptions = [1, 2, 3, 4].map((i) => {
-            let name = `图源 ${i}`
+            let name = `${this._safeTranslate("Image Source", "图源")} ${i}`
             let host = JM.imageHosts[String(i)]
             return {
                 value: String(i),
