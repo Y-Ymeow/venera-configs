@@ -2,7 +2,7 @@
 class Manwa extends ComicSource {
   name = "漫蛙";
   key = "manwa";
-  version = "2.0.1";
+  version = "2.0.2";
   minAppVersion = "1.5.0";
 
   url =
@@ -496,13 +496,10 @@ class Manwa extends ComicSource {
     }
   }
 
-  _probeHost(host) {
+  // 探测任意 URL。小占位图只能反映连接延迟，必须测真实页面/图片才能代表体验
+  _probeUrl(url) {
     const t0 = Date.now();
-    return Network.fetchBytes(
-      "GET",
-      "https://" + host + "/static/upload2/11.png?t=" + Date.now(),
-      this.webHeaders
-    )
+    return Network.fetchBytes("GET", url, this.webHeaders)
       .then((res) => {
         const ms = Date.now() - t0;
         const raw = res && res.body ? res.body : null;
@@ -512,6 +509,24 @@ class Manwa extends ComicSource {
         return res && res.status === 200 && nb > 0 ? { ok: 1, ms } : { ok: 0, ms };
       })
       .catch(() => ({ ok: 0, ms: Date.now() - t0 }));
+  }
+
+  _probePath(host, path) {
+    const p = String(path).startsWith("/") ? String(path) : "/" + String(path);
+    const sep = p.indexOf("?") >= 0 ? "&" : "?";
+    return this._probeUrl("https://" + host + p + sep + "t=" + Date.now());
+  }
+
+  _probeHost(host) {
+    return this._probePath(host, "/static/upload2/11.png");
+  }
+
+  // 章节图片原始 URL -> 各图源共用的相对路径
+  _imagePathOf(url) {
+    let s = String(url);
+    if (s.startsWith("//")) s = "https:" + s;
+    s = s.replace(/^https?:\/\/[^\/]+/i, "");
+    return s.startsWith("/") ? s : "/" + s;
   }
 
   // 一键：抓线路/图源列表并测速，把最快可用的写进设置
@@ -531,28 +546,34 @@ class Manwa extends ComicSource {
     lines = lines.concat(Manwa.LINES.slice());
     lines = lines.filter((h, i, a) => a.indexOf(h) === i);
 
-    const lineRes = await Promise.all(
+    // 先用小图快速筛出可用线路，借它拿到真实章节页和真实图片路径
+    const quick = await Promise.all(
       lines.map(async (h) => ({ host: h, ...(await this._probeHost(h)) }))
     );
-    const okLines = lineRes.filter((x) => x.ok).sort((a, b) => a.ms - b.ms);
-    if (!okLines.length) throw new Error("所有线路均无法连接");
-    const bestLine = okLines[0];
+    const quickOk = quick.filter((x) => x.ok).sort((a, b) => a.ms - b.ms);
+    if (!quickOk.length) throw new Error("所有线路均无法连接");
+    const seed = quickOk[0];
 
+    let chapterPath = "";
+    let imagePath = "";
     let imgHosts = [];
     try {
-      const base = "https://" + bestLine.host;
+      const base = "https://" + seed.host;
       const h1 = await Network.get(base + "/", this.webHeaders);
       const bid = h1 && h1.body ? (h1.body.match(/\/book\/(\d+)/) || [])[1] : null;
       if (bid) {
         const h2 = await Network.get(base + "/book/" + bid, this.webHeaders);
         const cid = h2 && h2.body ? (h2.body.match(/\/chapter\/(\d+)/) || [])[1] : null;
         if (cid) {
-          const h3 = await Network.get(base + "/chapter/" + cid, this.webHeaders);
+          chapterPath = "/chapter/" + cid;
+          const h3 = await Network.get(base + chapterPath, this.webHeaders);
           const mm = h3 && h3.body ? h3.body.match(/data-img-hosts="([^"]+)"/) : null;
           if (mm) {
             const s = Convert.decodeUtf8(Convert.decodeBase64(mm[1]));
             imgHosts = s.split(",").map((x) => x.trim()).filter(Boolean);
           }
+          const im = h3 && h3.body ? h3.body.match(/data-r-src="([^"]+)"/) : null;
+          if (im) imagePath = this._imagePathOf(im[1]);
         }
       }
     } catch (e) {}
@@ -561,8 +582,24 @@ class Manwa extends ComicSource {
     ]);
     imgHosts = imgHosts.filter((h, i, a) => a.indexOf(h) === i);
 
+    // 线路用真实章节页重测；小图结果只用于筛可用性
+    const lineRes = chapterPath
+      ? await Promise.all(
+          lines.map(async (h) => ({ host: h, ...(await this._probePath(h, chapterPath)) }))
+        )
+      : quick;
+    const okLines = lineRes.filter((x) => x.ok).sort((a, b) => a.ms - b.ms);
+    if (!okLines.length) throw new Error("所有线路均无法连接");
+    const bestLine = okLines[0];
+
+    // 图源用同一张真实图片测速，避免 85 字节占位图误判
     const imgRes = await Promise.all(
-      imgHosts.map(async (h) => ({ host: h, ...(await this._probeHost(h)) }))
+      imgHosts.map(async (h) => ({
+        host: h,
+        ...(imagePath
+          ? await this._probePath(h, imagePath)
+          : await this._probeHost(h)),
+      }))
     );
     const okImgs = imgRes.filter((x) => x.ok).sort((a, b) => a.ms - b.ms);
     const bestImg = okImgs.length ? okImgs[0] : { host: imgHosts[0], ms: 0 };
@@ -889,8 +926,12 @@ class Manwa extends ComicSource {
       load: async () => {
         const parts = [];
         // 打开发现页时自动领福利（可在设置里关闭）
+        // 不 await：领福利最多要 7 次串行请求，别让它堵住发现页加载
         try {
-          if (this.loadSetting("welfareAuto")) await this.autoWelfare(false);
+          if (this.loadSetting("welfareAuto")) {
+            const p = this.autoWelfare(false);
+            if (p && typeof p.catch === "function") p.catch((e) => {});
+          }
         } catch (e) {}
 
         // 推荐位（沿用原源的排行榜推荐）
@@ -1024,48 +1065,54 @@ class Manwa extends ComicSource {
 
     loadThumbnails: async () => ({ thumbnails: [], next: null }),
 
-    // 长章节按每页 100 张拆分，逐页取完
+    // 长章节按每页 100 张拆分，取完所有页；图片列表复用缓存开关
     loadEp: async (comicId, epId) => {
       if (!epId) throw new Error("章节 id 无效");
-      const imageSourceParam = this.loadSetting("imageSource") || "";
-      const fetchPage = async (page) => {
-        const query = [];
-        if (page > 1) query.push(`page=${page}`);
-        const extra = String(imageSourceParam).replace(/^[?&]/, "");
-        if (extra) query.push(extra);
-        const path = `/chapter/${epId}${query.length ? "?" + query.join("&") : ""}`;
-        const r = await this.fetchHtml(path);
-        const doc = new HtmlDocument(r.body);
-        let images = (doc.querySelectorAll("#cp_img > div.img-content > img[data-r-src]") || [])
-          .map((e) => (e.attributes ? e.attributes["data-r-src"] : ""))
-          .filter(Boolean);
-        if (!images.length) {
-          images = (doc.querySelectorAll("img.content-img") || [])
-            .map((e) =>
-              e.attributes
-                ? e.attributes["data-r-src"] || e.attributes["data-original"] || ""
-                : ""
-            )
+      const cacheKey = `comic.${comicId}.ep.${epId}.images`;
+      return this._withCache(cacheKey, async () => {
+        const imageSourceParam = this.loadSetting("imageSource") || "";
+        const fetchPage = async (page) => {
+          const query = [];
+          if (page > 1) query.push(`page=${page}`);
+          const extra = String(imageSourceParam).replace(/^[?&]/, "");
+          if (extra) query.push(extra);
+          const path = `/chapter/${epId}${query.length ? "?" + query.join("&") : ""}`;
+          const r = await this.fetchHtml(path);
+          const doc = new HtmlDocument(r.body);
+          let images = (doc.querySelectorAll("#cp_img > div.img-content > img[data-r-src]") || [])
+            .map((e) => (e.attributes ? e.attributes["data-r-src"] : ""))
             .filter(Boolean);
-        }
-        images = images
-          .filter((s) => s.indexOf("imagecover") < 0)
-          .map((s) => this.fixImageUrl(s));
-        const pageInfo = doc.querySelector(".chapter-page-nav .page-info");
-        const totalMatch = (pageInfo?.text || "").match(/\d+\s*\/\s*(\d+)/);
-        doc.dispose();
-        return {
-          images,
-          totalPages: totalMatch ? parseInt(totalMatch[1], 10) : 1,
+          if (!images.length) {
+            images = (doc.querySelectorAll("img.content-img") || [])
+              .map((e) =>
+                e.attributes
+                  ? e.attributes["data-r-src"] || e.attributes["data-original"] || ""
+                  : ""
+              )
+              .filter(Boolean);
+          }
+          images = images
+            .filter((s) => s.indexOf("imagecover") < 0)
+            .map((s) => this.fixImageUrl(s));
+          const pageInfo = doc.querySelector(".chapter-page-nav .page-info");
+          const totalMatch = (pageInfo?.text || "").match(/\d+\s*\/\s*(\d+)/);
+          doc.dispose();
+          return {
+            images,
+            totalPages: totalMatch ? parseInt(totalMatch[1], 10) : 1,
+          };
         };
-      };
 
-      const first = await fetchPage(1);
-      const images = [...first.images];
-      for (let page = 2; page <= first.totalPages; page++) {
-        images.push(...(await fetchPage(page)).images);
-      }
-      return { images };
+        const first = await fetchPage(1);
+        if (first.totalPages <= 1) return { images: first.images };
+        // 剩余页并行拉取：串行时 N 页会叠加 N 次线路往返
+        const rest = await Promise.all(
+          Array.from({ length: first.totalPages - 1 }, (_, i) => fetchPage(i + 2))
+        );
+        const images = [...first.images];
+        for (const p of rest) images.push(...p.images);
+        return { images };
+      });
     },
 
     onImageLoad: (url, comicId, epId) => ({
