@@ -2,7 +2,7 @@
 class Manwa extends ComicSource {
   name = "漫蛙";
   key = "manwa";
-  version = "2.0.3";
+  version = "2.0.4";
   minAppVersion = "1.5.0";
 
   url =
@@ -530,9 +530,11 @@ class Manwa extends ComicSource {
         const nb = raw
           ? raw.byteLength !== undefined ? raw.byteLength : raw.length || 0
           : 0;
-        return res && res.status === 200 && nb > 0 ? { ok: 1, ms } : { ok: 0, ms };
+        return res && res.status === 200 && nb > 0
+          ? { ok: 1, ms, bytes: nb }
+          : { ok: 0, ms, bytes: nb };
       })
-      .catch(() => ({ ok: 0, ms: Date.now() - t0 }));
+      .catch(() => ({ ok: 0, ms: Date.now() - t0, bytes: 0 }));
   }
 
   _probePath(host, path) {
@@ -543,6 +545,21 @@ class Manwa extends ComicSource {
 
   _probeHost(host) {
     return this._probePath(host, "/static/upload2/11.png");
+  }
+
+  // 多张真实图片并发取样，按 100KB 归一化成等效耗时。
+  // 单张抽样波动极大（同一图源几分钟内可从 1.8s 变到 12s），不能代表阅读体验。
+  async _probeImages(host, paths) {
+    if (!paths || !paths.length) return this._probeHost(host);
+    const t0 = Date.now();
+    const rs = await Promise.all(
+      paths.slice(0, 4).map((p) => this._probePath(host, p))
+    );
+    const ok = rs.filter((x) => x && x.ok && x.bytes > 0);
+    const ms = Date.now() - t0;
+    if (!ok.length) return { ok: 0, ms, bytes: 0 };
+    const bytes = ok.reduce((s, x) => s + x.bytes, 0);
+    return { ok: 1, bytes, ms: Math.round((100000 * ms) / Math.max(bytes, 1)) };
   }
 
   // 章节图片原始 URL -> 各图源共用的相对路径
@@ -577,7 +594,7 @@ class Manwa extends ComicSource {
 
   // 从一条可用线路的真实章节页拿到图源列表和图片样本路径
   async _fetchHostsFromChapter(base) {
-    const out = { chapterPath: "", imagePath: "", imgHosts: [] };
+    const out = { chapterPath: "", imagePaths: [], imgHosts: [] };
     const h1 = await Network.get(base + "/", this.webHeaders);
     const bid = h1 && h1.body ? (h1.body.match(/\/book\/(\d+)/) || [])[1] : null;
     if (!bid) return out;
@@ -591,8 +608,10 @@ class Manwa extends ComicSource {
       const s = Convert.decodeUtf8(Convert.decodeBase64(mm[1]));
       out.imgHosts = s.split(",").map((x) => x.trim()).filter(Boolean);
     }
-    const im = h3 && h3.body ? h3.body.match(/data-r-src="([^"]+)"/) : null;
-    if (im) out.imagePath = this._imagePathOf(im[1]);
+    const ims = h3 && h3.body
+      ? [...h3.body.matchAll(/data-r-src="([^"]+)"/g)].map((m) => m[1]).slice(0, 4)
+      : [];
+    out.imagePaths = ims.map((u) => this._imagePathOf(u));
     return out;
   }
 
@@ -611,11 +630,11 @@ class Manwa extends ComicSource {
     if (!quickOk.length) throw new Error("所有线路均无法连接");
     const seed = quickOk[0];
 
-    let found = { chapterPath: "", imagePath: "", imgHosts: [] };
+    let found = { chapterPath: "", imagePaths: [], imgHosts: [] };
     try {
       found = await this._fetchHostsFromChapter("https://" + seed.host);
     } catch (e) {}
-    const { chapterPath, imagePath } = found;
+    const { chapterPath } = found;
     let imgHosts = found.imgHosts.slice();
     imgHosts = imgHosts.concat([
       "newmwtuyuan27.cc", "mwfimsvfast40.cc", "newmwtuyuan26.cc", "mwappimgs.cc",
@@ -632,12 +651,12 @@ class Manwa extends ComicSource {
     if (!okLines.length) throw new Error("所有线路均无法连接");
     const bestLine = okLines[0];
 
-    // 图源用同一张真实图片测速，避免 85 字节占位图误判
+    // 图源用多张真实图片并发取样，避免单张/占位图误判
     const imgRes = await Promise.all(
       imgHosts.map(async (h) => ({
         host: h,
-        ...(imagePath
-          ? await this._probePath(h, imagePath)
+        ...(found.imagePaths.length
+          ? await this._probeImages(h, found.imagePaths)
           : await this._probeHost(h)),
       }))
     );
@@ -1165,7 +1184,7 @@ class Manwa extends ComicSource {
         Referer: this.domain + "/",
         "User-Agent": this.ua,
         "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
-        "cache-time": "no",
+        // 章节图片内容固定，交给运行时缓存，重读不再反复下载
       },
       // 解密失败或图片本身未加密时原样返回，兼容所有图源
       onResponse: (bytes) => this.decryptImage(bytes),
@@ -1176,7 +1195,7 @@ class Manwa extends ComicSource {
         Referer: this.domain + "/",
         "User-Agent": this.ua,
         "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
-        "cache-time": "no",
+        // 章节图片内容固定，交给运行时缓存，重读不再反复下载
       },
     }),
 
