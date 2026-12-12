@@ -2,7 +2,7 @@ class WolfComicSource extends ComicSource {
   // Required metadata
   name = "狼漫画（生肉）";
   key = "wolf_comics";
-  version = "1.3.0";
+  version = "1.3.2";
   minAppVersion = "1.0.0";
   url =
     "https://gh-proxy.com/https://raw.githubusercontent.com/Y-Ymeow/venera-configs/main/wolf.js";
@@ -10,8 +10,8 @@ class WolfComicSource extends ComicSource {
   // Class properties
   domainNumber = 0;
 
-  // 已移除 322KB 的 EUC-KR 码表：只看生肉图片，不需要解码韩文文本。
-  // 网页结构（标签、链接、图片地址）都是 ASCII，用 UTF-8 读取即可正常解析。
+  // 已移除 322KB 的 EUC-KR 码表，改用运行时自带的 TextDecoder（WebView 可用）。
+  // 没有 TextDecoder 的环境退回 UTF-8：标签/链接/图片是 ASCII，仍能正常解析。
 
   init() {
     this.domainNumber = this.loadData("domainNumber") || "556";
@@ -241,8 +241,11 @@ class WolfComicSource extends ComicSource {
     return { id: m ? m[1] : "", title, cover };
   }
 
-  // 读取网页：站点虽然声明 euc-kr，但标签/链接/图片地址都是 ASCII，
-  // 直接用 UTF-8 读即可正常解析；韩文文本会乱码，不影响看生肉图片。
+  // 读取网页：站点返回 euc-kr。
+  // 1.3.2：应用侧已修好取字节通道（engine.ts 保留原始字节，不再先 UTF-8 解码
+  // 再重编码），这里的 TextDecoder 现在能真正拿到 euc-kr 原始字节。
+  // 优先 euc-kr，个别运行时只认 cp949 别名也能兜住；两者都没有才退回 UTF-8
+  // （标签/链接/图片仍是 ASCII，不影响看生肉）。
   async fetchHtml(url, options = {}) {
     const headers = Object.assign(
       {
@@ -255,7 +258,26 @@ class WolfComicSource extends ComicSource {
     if (!res || res.status !== 200) {
       throw new Error(`请求失败：HTTP ${res ? res.status : "无响应"}`);
     }
-    const body = await res.text();
+
+    let body = "";
+    if (typeof TextDecoder === "undefined") {
+      body = await res.text();
+    } else {
+      const buf = await res.arrayBuffer();
+      const decode = (label) => {
+        try {
+          return new TextDecoder(label).decode(buf);
+        } catch (e) {
+          return "";
+        }
+      };
+      const kr = decode("euc-kr") || decode("cp949");
+      const utf = decode("utf-8");
+      const bad = (s) => (s.match(/\ufffd/g) || []).length;
+      // 哪种解码的乱码字符更少就用哪种，兼容只实现了 UTF-8 的运行时
+      body = kr && bad(kr) < bad(utf) ? kr : utf || kr;
+    }
+
     if (!body || body.length < 200) {
       throw new Error("页面为空，可能是域名已失效");
     }
