@@ -2,7 +2,7 @@
 class Manwa extends ComicSource {
   name = "漫蛙";
   key = "manwa";
-  version = "2.0.2";
+  version = "2.0.3";
   minAppVersion = "1.5.0";
 
   url =
@@ -49,12 +49,17 @@ class Manwa extends ComicSource {
       }
     } catch (e) {}
 
-    let imgOpts = [
-      { value: "newmwtuyuan27.cc", text: "图源1 newmwtuyuan27.cc（推荐）" },
-      { value: "mwfimsvfast40.cc", text: "图源2 mwfimsvfast40.cc" },
-      { value: "newmwtuyuan26.cc", text: "图源3 newmwtuyuan26.cc" },
-      { value: "mwappimgs.cc", text: "图源4 mwappimgs.cc" },
-    ];
+    let imgOpts = [];
+    const savedImgs = this._savedImageHosts();
+    // 站点下发的列表优先；只有还没抓到过才用内置域名兜底
+    const sourceImgs = savedImgs.length
+      ? savedImgs
+      : ["newmwtuyuan27.cc", "mwfimsvfast40.cc", "newmwtuyuan26.cc", "mwappimgs.cc"];
+    for (let host of sourceImgs) {
+      if (!imgOpts.some((o) => o.value === host)) {
+        imgOpts.push({ value: host, text: "图源 " + host });
+      }
+    }
     try {
       let cur = this.loadSetting("imageHost");
       if (cur && !imgOpts.some((o) => o.value === cur)) {
@@ -91,12 +96,18 @@ class Manwa extends ComicSource {
         title: "章节图源",
         type: "select",
         options: imgOpts,
-        default: "newmwtuyuan27.cc",
+        default: sourceImgs[0],
       },
       customImageHost: {
         title: "自定义图源域名（优先级最高，留空则用上面选的图源）",
         type: "input",
         default: "",
+      },
+      refreshImageHosts: {
+        title: "刷新图源列表",
+        type: "callback",
+        buttonText: "刷新",
+        callback: () => this.refreshImageHostsCallback(),
       },
       imageSource: {
         title: "图片版本参数",
@@ -185,6 +196,19 @@ class Manwa extends ComicSource {
     if (!Array.isArray(saved)) return [];
     return saved
       .map((d) => String(d).replace(/^https?:\/\//i, "").replace(/\/+$/, ""))
+      .filter(Boolean);
+  }
+
+  // 已保存的图源列表：由「一键测速」/「刷新图源列表」从站点章节页写入
+  _savedImageHosts() {
+    let saved = null;
+    try { saved = this.loadData("img_hosts"); } catch (e) {}
+    if (typeof saved === "string") {
+      try { saved = JSON.parse(saved); } catch (e) { saved = null; }
+    }
+    if (!Array.isArray(saved)) return [];
+    return saved
+      .map((h) => String(h).replace(/^https?:\/\//i, "").replace(/\/+$/, ""))
       .filter(Boolean);
   }
 
@@ -529,19 +553,52 @@ class Manwa extends ComicSource {
     return s.startsWith("/") ? s : "/" + s;
   }
 
-  // 一键：抓线路/图源列表并测速，把最快可用的写进设置
-  async autoConfig() {
-    let lines = [];
-    try {
-      const r = await Network.get("https://fuwbp.cc/mw666", this.webHeaders);
-      const m = r && r.body ? r.body.match(/atob\('([^']+)'\)/) : null;
-      if (m) {
+  // 站点域名列表：三个入口轮流试，避免单点失效后只能退回写死的线路
+  async _fetchDomainList() {
+    for (const url of [
+      "https://fuww.cc/mw666",
+      "https://fuwt.cc/mw666",
+      "https://fuwbp.cc/mw666",
+    ]) {
+      try {
+        const r = await Network.get(url, this.webHeaders);
+        if (!r || r.status !== 200 || !r.body) continue;
+        const m = r.body.match(/atob\('([^']+)'\)/);
+        if (!m) continue;
         const arr = JSON.parse(Convert.decodeUtf8(Convert.decodeBase64(m[1])));
-        lines = arr
+        if (!Array.isArray(arr) || !arr.length) continue;
+        return arr
           .map((u) => String(u).replace(/^https?:\/\//i, "").replace(/\/.*$/, ""))
           .filter(Boolean);
-      }
-    } catch (e) {}
+      } catch (e) {}
+    }
+    return [];
+  }
+
+  // 从一条可用线路的真实章节页拿到图源列表和图片样本路径
+  async _fetchHostsFromChapter(base) {
+    const out = { chapterPath: "", imagePath: "", imgHosts: [] };
+    const h1 = await Network.get(base + "/", this.webHeaders);
+    const bid = h1 && h1.body ? (h1.body.match(/\/book\/(\d+)/) || [])[1] : null;
+    if (!bid) return out;
+    const h2 = await Network.get(base + "/book/" + bid, this.webHeaders);
+    const cid = h2 && h2.body ? (h2.body.match(/\/chapter\/(\d+)/) || [])[1] : null;
+    if (!cid) return out;
+    out.chapterPath = "/chapter/" + cid;
+    const h3 = await Network.get(base + out.chapterPath, this.webHeaders);
+    const mm = h3 && h3.body ? h3.body.match(/data-img-hosts="([^"]+)"/) : null;
+    if (mm) {
+      const s = Convert.decodeUtf8(Convert.decodeBase64(mm[1]));
+      out.imgHosts = s.split(",").map((x) => x.trim()).filter(Boolean);
+    }
+    const im = h3 && h3.body ? h3.body.match(/data-r-src="([^"]+)"/) : null;
+    if (im) out.imagePath = this._imagePathOf(im[1]);
+    return out;
+  }
+
+  // 一键：抓线路/图源列表并测速，把最快可用的写进设置
+  async autoConfig() {
+    let lines = await this._fetchDomainList();
     for (const h of this.savedDomains()) lines.push(h);
     lines = lines.concat(Manwa.LINES.slice());
     lines = lines.filter((h, i, a) => a.indexOf(h) === i);
@@ -554,29 +611,12 @@ class Manwa extends ComicSource {
     if (!quickOk.length) throw new Error("所有线路均无法连接");
     const seed = quickOk[0];
 
-    let chapterPath = "";
-    let imagePath = "";
-    let imgHosts = [];
+    let found = { chapterPath: "", imagePath: "", imgHosts: [] };
     try {
-      const base = "https://" + seed.host;
-      const h1 = await Network.get(base + "/", this.webHeaders);
-      const bid = h1 && h1.body ? (h1.body.match(/\/book\/(\d+)/) || [])[1] : null;
-      if (bid) {
-        const h2 = await Network.get(base + "/book/" + bid, this.webHeaders);
-        const cid = h2 && h2.body ? (h2.body.match(/\/chapter\/(\d+)/) || [])[1] : null;
-        if (cid) {
-          chapterPath = "/chapter/" + cid;
-          const h3 = await Network.get(base + chapterPath, this.webHeaders);
-          const mm = h3 && h3.body ? h3.body.match(/data-img-hosts="([^"]+)"/) : null;
-          if (mm) {
-            const s = Convert.decodeUtf8(Convert.decodeBase64(mm[1]));
-            imgHosts = s.split(",").map((x) => x.trim()).filter(Boolean);
-          }
-          const im = h3 && h3.body ? h3.body.match(/data-r-src="([^"]+)"/) : null;
-          if (im) imagePath = this._imagePathOf(im[1]);
-        }
-      }
+      found = await this._fetchHostsFromChapter("https://" + seed.host);
     } catch (e) {}
+    const { chapterPath, imagePath } = found;
+    let imgHosts = found.imgHosts.slice();
     imgHosts = imgHosts.concat([
       "newmwtuyuan27.cc", "mwfimsvfast40.cc", "newmwtuyuan26.cc", "mwappimgs.cc",
     ]);
@@ -603,6 +643,10 @@ class Manwa extends ComicSource {
     );
     const okImgs = imgRes.filter((x) => x.ok).sort((a, b) => a.ms - b.ms);
     const bestImg = okImgs.length ? okImgs[0] : { host: imgHosts[0], ms: 0 };
+    // 把站点下发的图源列表存下来，「章节图源」下拉下次就会用这份动态列表
+    if (found.imgHosts.length) {
+      this.saveData("img_hosts", JSON.stringify(found.imgHosts));
+    }
 
     await this._setSetting("line", bestLine.host);
     await this._setSetting("customLine", "");
@@ -761,24 +805,7 @@ class Manwa extends ComicSource {
   }
 
   async refreshDomainCallback() {
-    let domains = [];
-    for (const url of ["https://fuww.cc/mw666", "https://fuwt.cc/mw666", "https://fuwbp.cc/mw666"]) {
-      try {
-        const res = await Network.get(url, { "User-Agent": this.ua });
-        if (!res || res.status !== 200) continue;
-        const match = res.body.match(/atob\('([A-Za-z0-9+/=]+)'\)/);
-        if (!match || !match[1]) continue;
-        const json = JSON.parse(
-          Convert.decodeUtf8(Convert.decodeBase64(match[1]))
-        );
-        if (Array.isArray(json) && json.length) {
-          domains = json
-            .map((d) => String(d).replace(/^https?:\/\//i, "").replace(/\/+$/, ""))
-            .filter(Boolean);
-          break;
-        }
-      } catch (e) {}
-    }
+    const domains = await this._fetchDomainList();
     if (!domains.length) throw new Error("未找到可用域名，请手动填写自定义线路域名");
     this.saveData("domains", JSON.stringify(domains));
 
@@ -793,6 +820,23 @@ class Manwa extends ComicSource {
     this.saveData(this.#domain_key, "https://" + host);
     this._base = null;
     return "已切换线路至 " + host;
+  }
+
+  // 从站点章节页抓取当前图源列表；保存后「章节图源」下拉改用这份动态列表
+  async refreshImageHostsCallback() {
+    let lines = await this._fetchDomainList();
+    for (const h of this.savedDomains()) lines.push(h);
+    lines = lines.concat(Manwa.LINES.slice());
+    lines = lines.filter((h, i, a) => a.indexOf(h) === i);
+    const quick = await Promise.all(
+      lines.map(async (h) => ({ host: h, ...(await this._probeHost(h)) }))
+    );
+    const ok = quick.filter((x) => x.ok).sort((a, b) => a.ms - b.ms);
+    if (!ok.length) throw new Error("所有线路均无法连接");
+    const found = await this._fetchHostsFromChapter("https://" + ok[0].host);
+    if (!found.imgHosts.length) throw new Error("未能从站点获取图源列表");
+    this.saveData("img_hosts", JSON.stringify(found.imgHosts));
+    return "图源列表已刷新：" + found.imgHosts.join("、") + "（重新进入设置可见）";
   }
 
   async init() {
