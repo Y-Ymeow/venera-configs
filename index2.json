@@ -15,7 +15,7 @@
     "name": "狼漫画（生肉）",
     "fileName": "wolf.js",
     "key": "wolf",
-    "version": "1.3.2"
+    "version": "1.3.3"
   },
   {
     "name": "Goda",
@@ -65,5 +65,19 @@
     "key": "lizimh",
     "version": "1.0.0",
     "description": "章节图片按封面目录探测，登录后可获取官方顺序"
+  },
+  {
+    "name": "PandaToons",
+    "fileName": "pandatoons.js",
+    "key": "pandatoons",
+    "version": "1.0.0",
+    "description": "支持英语/韩语切换（源设置里选择显示语言）"
+  },
+  {
+    "name": "Manhwa-raw",
+    "fileName": "manhwa-raw.js",
+    "key": "manhwa_raw",
+    "version": "1.0.0",
+    "description": "需 Cookie 通过 CF 验证，失效后请在源设置中更新"
   }
 ]
