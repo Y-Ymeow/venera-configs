@@ -166,6 +166,13 @@
     "version": "1.0.10"
   },
   {
+    "name": "Manhwa-raw",
+    "fileName": "manhwa-raw.js",
+    "key": "manhwa_raw",
+    "version": "1.0.0",
+    "description": "需 Cookie 通过 CF 验证，失效后请在源设置中更新"
+  },
+  {
     "name": "漫蛙",
     "fileName": "manwa.js",
     "key": "manwa",
@@ -207,6 +214,13 @@
     "fileName": "nhentai.js",
     "key": "nhentai",
     "version": "1.1.0"
+  },
+  {
+    "name": "PandaToons",
+    "fileName": "pandatoons.js",
+    "key": "pandatoons",
+    "version": "1.0.0",
+    "description": "支持英语/韩语切换（源设置里选择显示语言）"
   },
   {
     "name": "Picacg",
@@ -256,19 +270,5 @@
     "fileName": "zaimanhua.js",
     "key": "zaimanhua",
     "version": "1.0.2"
-  },
-  {
-    "name": "PandaToons",
-    "fileName": "pandatoons.js",
-    "key": "pandatoons",
-    "version": "1.0.0",
-    "description": "支持英语/韩语切换（源设置里选择显示语言）"
-  },
-  {
-    "name": "Manhwa-raw",
-    "fileName": "manhwa-raw.js",
-    "key": "manhwa_raw",
-    "version": "1.0.0",
-    "description": "需 Cookie 通过 CF 验证，失效后请在源设置中更新"
   }
 ]
