@@ -2,81 +2,44 @@ class ManhwaRawSource extends ComicSource {
   // Required metadata
   name = "Manhwa-raw";
   key = "manhwa_raw";
-  version = "1.0.0";
+  version = "1.0.1";
   minAppVersion = "1.0.0";
   url =
     "https://gh-proxy.com/https://raw.githubusercontent.com/Y-Ymeow/venera-configs/main/manhwa-raw.js";
 
   baseUrl = "https://manhwa-raw.com";
 
-  // 与浏览器指纹配套的 Cookie / UA。cf_clearance 与 UA 必须匹配，
-  // 失效后在这里重新粘贴即可（浏览器 DevTools → Network → 请求头）。
-  defaultCookie =
-    "mpo_jsok=1797254059.6d0db8951acddbbf471860b6daef3a10; cf_clearance=CgXXQPA8JUE0gAq1EacGe30om-Y6v4Q9TCU1caaRTPlsz062wD8u0GZr-KWni8wh9LdRk_65Q-P_yfUeC9Rkb-j1d2cp3ZIlIFgrDEC35kAwoYgeBI0sqxdfIuGoSYLPE-q2c7xy6vd9wAf-SpD8mUgM_q-wltfyhiEV9hZSUrcJfbIAkK45oftHYOuFqWz5qZ1HwqngCrPITjiXGtszRD_fbTvYRIamveURk89HdW2pk2RLAySKdbkjV_5eANxDfkNC-lVD3u_ZzvIqrsJ7hYt4rBdyIrK3BDCgensE7-3NEHdclueYScozrU6WEHLFiaL6bMscPM-ROxZEhI-bt2SldQa5ZbiVkvLoKsrYke0kVpLOq-fdsQ-Saf-9d17_hbFKd77ydgEhInl-xv_k7JkHZLP9uVqEOb_f2_QbpT6TUgRLW7Xb33CIU-KSNdlVZxGNjBk65Um91_13m1PEGXqhu_UjvALCrDZWVk4wTO2XNkruwKurWchu_HiSx8WGqcTJjF1SPnOKoA68ZmAE-84MZtt4aRAY473E-ySRFevMjC5gXTbCjNlZTMIbr6LQbLSziE6ZSGLjoOeAcsqwkjCMzMU0qdy5gvVh0cn1cq9k0EDp4hOJnFS0ssP7eImJhQx0Ct3bdV0_nmfOairEt8VS3hGYVrsEJ-eH7DfrqX7oYqTn7_Zmy6E3VZ5YPsUVerwTOVs4uqouypbbAmc1QUfcI_kbOfz1aF-FR2aXT-A_iyL6JsfwPGzocHdMeOBZ_sKNsXzonSLrLM32PHmKMgmXU9YhTqJocb78HnaAYoiy1rinPkUfRA9BYGmOElAld8IPrwMXu9kZrhght_8CWPBa1j3yB8gim0A_YqdjypruPpQ3nSSY2UeD_uZFNgjCvebjKCLBFX5C_ICnxFJhLiNW9h74tEfK0qX3ez07UHJGj_Uv5_G3yevvQTm1-akdyvd4sA; _b45e158a77=1; __Host-mpo_chapter_welcome=3.1797383672.8c44b042f4d5f0f591a93d9e929ac00f8c7434e500f4da246761265618ff962f; _c3e313af79=30153e5ad3e4eddee6a6f161ebae6e29.1; 1502d0385a1c27745440=[object Promise]";
-  defaultUA =
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0";
-
-  settings = {
-    cookie: { title: "Cookie（失效时更新）", type: "input", default: "" },
-    userAgent: { title: "User-Agent", type: "input", default: "" },
+  // Cloudflare 验证交给 App 内建机制：命中 403 / cf-mitigated=challenge 时
+  // App 会弹出子 WebView 完成验证，并把 cf_clearance 与配套 UA 存进 cookie jar，
+  // 后续请求自动带上。这里不要再写死 Cookie / User-Agent，否则会和 App 冲突。
+  account = {
+    // 可选：在源设置页点「使用 WebView 登录」可提前完成验证
+    loginWithWebview: {
+      url: "https://manhwa-raw.com/",
+      checkStatus: (url, title) => {
+        const u = String(url || "");
+        const t = String(title || "");
+        if (u.indexOf("manhwa-raw.com") < 0) return false;
+        if (
+          /just a moment|cloudflare|challenge|attention required/i.test(t)
+        ) return false;
+        return t.length > 0;
+      },
+    },
   };
 
-  init() {
-    this.applyCookies();
-  }
-
-  cookieValue() {
-    return this.loadSetting("cookie") || this.defaultCookie;
-  }
-
-  uaValue() {
-    return this.loadSetting("userAgent") || this.defaultUA;
-  }
-
-  // 主站与图片域名都要带 Cookie（图片走 zhi*.mrawb.cyou）
-  applyCookies() {
-    const sig = this.cookieValue() + "|" + this.uaValue();
-    if (this._cookieSig === sig) return;
-    this._cookieSig = sig;
-    const parse = () =>
-      this.cookieValue()
-        .split(";")
-        .map((part) => {
-          const i = part.indexOf("=");
-          if (i <= 0) return null;
-          return {
-            name: part.slice(0, i).trim(),
-            value: part.slice(i + 1).trim(),
-          };
-        })
-        .filter(Boolean);
-    const pairs = parse();
-    for (const [url, domain] of [
-      [this.baseUrl, "manhwa-raw.com"],
-      ["https://mrawb.cyou", "mrawb.cyou"],
-    ]) {
-      Network.setCookies(
-        url,
-        pairs.map((p) => new Cookie({ name: p.name, value: p.value, domain })),
-      );
-    }
-  }
-
   getHeaders(referer) {
+    // UA / Cookie 由 App 的 CookieJar + CloudflareInterceptor 自动注入
     return {
-      "User-Agent": this.uaValue(),
       "Accept-Language": "en-US,en;q=0.9",
       Referer: referer || this.baseUrl + "/",
     };
   }
 
   async fetchBody(url) {
-    this.applyCookies();
     const res = await Network.get(url, this.getHeaders());
     if (!res) throw new Error("无响应");
-    if (res.status === 403 || String(res.body).indexOf("Just a moment") >= 0) {
-      throw new Error("CF 验证失效，请在源设置中更新 Cookie / User-Agent");
-    }
+    // CF 挑战由 App 拦截并弹出 WebView，错误要原样抛出，不能在这里吞掉
     if (res.status !== 200) throw new Error(`请求失败：HTTP ${res.status}`);
     return String(res.body);
   }
@@ -275,7 +238,7 @@ class ManhwaRawSource extends ComicSource {
       const path = String(chapterId).replace(/^\/nkew\//, "/manga/");
       const body = await this.fetchBody(this.baseUrl + path);
       if (body.indexOf("Welcome to the reader") >= 0) {
-        throw new Error("阅读验证失效，请在源设置中更新 Cookie");
+        throw new Error("阅读验证失效，请重新打开章节");
       }
 
       const decode = this.newFragmentDecoder(body);
@@ -296,8 +259,7 @@ class ManhwaRawSource extends ComicSource {
     onImageLoad: (url) => ({
       url,
       headers: {
-        "User-Agent": this.uaValue(),
-        Cookie: this.cookieValue(),
+        // 图片域同样交给 App 的 cookie jar / CF 拦截器处理
         Referer: this.baseUrl + "/",
       },
     }),

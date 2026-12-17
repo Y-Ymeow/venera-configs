@@ -7,7 +7,7 @@ class JM extends ComicSource {
     // unique id of the source
     key = "jm"
 
-    version = "1.4.3"
+    version = "1.4.4"
 
     minAppVersion = "1.5.0"
 
@@ -37,13 +37,31 @@ class JM extends ComicSource {
     // 服务器会为同一分流随机分配域名，所以这只是最近一次的结果，不是固定对应关系
     static imageHosts = {}
 
+    // 刷新后的域名持久化：JM.apiDomains 只是内存态，重启 App 会丢失；
+    // 而设置面板的 apiDomain.options 是构造时算好的，不落盘就永远显示内置线路。
+    savedApiDomains() {
+        let saved = null
+        try { saved = this.loadData("apiDomains") } catch (e) {}
+        if (typeof saved === "string") {
+            try { saved = JSON.parse(saved) } catch (e) { saved = null }
+        }
+        if (!Array.isArray(saved)) return []
+        return saved
+            .map((d) => String(d).replace(/^https?:\/\//i, "").replace(/\/+$/, ""))
+            .filter(Boolean)
+    }
+
     get apiDomains() {
-        return JM.apiDomains ?? JM.fallbackServers
+        if (JM.apiDomains && JM.apiDomains.length) return JM.apiDomains
+        let saved = this.savedApiDomains()
+        return saved.length ? saved : JM.fallbackServers
     }
 
     get baseUrl() {
+        let domains = this.apiDomains
         let index = parseInt(this.loadSetting('apiDomain')) - 1
-        return `https://${this.apiDomains[index]}`
+        if (!Number.isInteger(index) || index < 0 || index >= domains.length) index = 0
+        return `https://${domains[index]}`
     }
 
     get imageUrl() {
@@ -51,11 +69,40 @@ class JM extends ComicSource {
     }
 
     overwriteApiDomains(domains) {
-        if (domains.length != 0) JM.apiDomains = domains
+        if (domains.length == 0) return
+        JM.apiDomains = domains
+        try { this.saveData("apiDomains", JSON.stringify(domains)) } catch (e) {}
+        // 设置面板在构造时就把 apiDomain.options 固定成了内置线路，
+        // 刷新后同步更新，否则下拉里看到的永远是旧域名。
+        try {
+            this.settings.apiDomain.options = domains.map((domain, i) => ({
+                value: String(i + 1),
+                text: domain,
+            }))
+        } catch (e) {}
     }
 
     overwriteImgUrl(url) {
         if (url.length != 0) JM.imageUrl = url
+    }
+
+    // 设置存在 data.settings 下（兼容没有 saveSetting 的 Venera）
+    _saveSetting(key, value) {
+        try {
+            let st = this.loadData("settings") || {}
+            st[key] = value
+            this.saveData("settings", st)
+        } catch (e) {}
+    }
+
+    async _setSetting(key, value) {
+        try {
+            if (typeof this.saveSetting === "function") {
+                await this.saveSetting(key, value)
+                return
+            }
+        } catch (e) {}
+        this._saveSetting(key, value)
     }
 
     isNum(str) {
@@ -153,7 +200,8 @@ class JM extends ComicSource {
             if (res.status === 200) {
                 // 源文件开头带 UTF-8 BOM，不去掉会导致 Base64 解码失败
                 let text = (await res.text()).replace(/^﻿/, "").trim()
-                let json = JSON.parse(this.convertData(text, domainSecret))
+                // 部分运行时的 Convert 解密返回 Promise，await 同步值也安全
+                let json = JSON.parse(await this.convertData(text, domainSecret))
                 if (Array.isArray(json["Server"]) && json["Server"].length > 0) {
                     title = "Update Success"
                     message = "\n"
@@ -170,8 +218,9 @@ class JM extends ComicSource {
             servers = JM.fallbackServers
         }
         for (let i = 0; i < servers.length; i++) {
-            message = message + `線路${i + 1}:  ${servers[i]}\n\n`
-            domains.push(servers[i])
+            let domain = String(servers[i]).replace(/^https?:\/\//i, "").replace(/\/+$/, "")
+            message = message + `線路${i + 1}:  ${domain}\n\n`
+            domains.push(domain)
         }
         if (showConfirmDialog) {
             UI.showDialog(
@@ -184,8 +233,15 @@ class JM extends ComicSource {
                     },
                     {
                         text: "Apply",
-                        callback: () => {
+                        callback: async () => {
                             this.overwriteApiDomains(domains)
+                            // 刷新后立刻让用户选线路，避免「刷新了但设置里没变化」
+                            try {
+                                let cur = parseInt(this.loadSetting('apiDomain')) - 1
+                                if (!Number.isInteger(cur) || cur < 0 || cur >= domains.length) cur = 0
+                                let picked = await UI.showSelectDialog("选择线路", domains, cur)
+                                if (picked != null) await this._setSetting('apiDomain', String(picked + 1))
+                            } catch (e) {}
                             this.refreshImgUrl(true)
                         }
                     }

@@ -57,7 +57,7 @@
     "name": "禁漫天堂",
     "fileName": "jm.js",
     "key": "jm",
-    "version": "1.4.3"
+    "version": "1.4.4"
   },
   {
     "name": "栗子漫画",
@@ -77,7 +77,7 @@
     "name": "Manhwa-raw",
     "fileName": "manhwa-raw.js",
     "key": "manhwa_raw",
-    "version": "1.0.0",
-    "description": "需 Cookie 通过 CF 验证，失效后请在源设置中更新"
+    "version": "1.0.1",
+    "description": "CF 验证由 App 内建 WebView 自动处理"
   }
 ]
