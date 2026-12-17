@@ -7,7 +7,7 @@ class JM extends ComicSource {
     // unique id of the source
     key = "jm"
 
-    version = "1.4.5"
+    version = "1.4.6"
 
     minAppVersion = "1.5.0"
 
@@ -16,7 +16,7 @@ class JM extends ComicSource {
     static jmPkgName = "com.example.app"
 
     // update url
-    url = "https://gh-proxy.com/https://raw.githubusercontent.com/Y-Ymeow/venera-configs/main/jm.js"
+    url = "https://cdn.jsdelivr.net/gh/Y-Ymeow/venera-configs@main/jm.js"
 
     dailyCheckInInProgress = false
 
