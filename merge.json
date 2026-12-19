@@ -18,6 +18,12 @@
     "version": "1.1.6"
   },
   {
+    "name": "包子漫画Plus",
+    "fileName": "baozimanhuaplus.js",
+    "key": "baozimanhuaplus",
+    "version": "1.0.0"
+  },
+  {
     "name": "CCC追漫台",
     "fileName": "ccc.js",
     "key": "ccc",
@@ -39,7 +45,7 @@
     "name": "拷贝漫画",
     "fileName": "copy_manga.js",
     "key": "copy_manga",
-    "version": "1.4.3"
+    "version": "2.0.0"
   },
   {
     "name": "拷贝漫画(多账号)",
@@ -82,7 +88,7 @@
     "name": "嬉皮漫画",
     "fileName": "hipmh.js",
     "key": "hipmh",
-    "version": "1.0.2"
+    "version": "2.0.0"
   },
   {
     "name": "hitomi.la",
@@ -185,6 +191,12 @@
     "version": "1.0.2"
   },
   {
+    "name": "漫蛙2Plus",
+    "fileName": "manwayuplus.js",
+    "key": "manwayuplus",
+    "version": "1.0.0"
+  },
+  {
     "name": "漫画1234",
     "fileName": "mh1234.js",
     "key": "mh1234",
@@ -239,6 +251,12 @@
     "fileName": "shonen_jump_plus.js",
     "key": "shonen_jump_plus",
     "version": "1.1.1"
+  },
+  {
+    "name": "vomic漫+",
+    "fileName": "vomicmh.js",
+    "key": "vomicmh",
+    "version": "1.0.0"
   },
   {
     "name": "Webtoon",
