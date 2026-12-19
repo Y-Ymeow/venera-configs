@@ -1,7 +1,7 @@
 class Hipmh extends ComicSource {
     name = "嬉皮漫画"
     key = "hipmh"
-    version = "1.0.1"
+    version = "1.0.2"
     minAppVersion = "1.6.0"
     url = "https://cdn.jsdelivr.net/gh/venera-app/venera-configs@main/hipmh.js"
 
@@ -191,11 +191,37 @@ class Hipmh extends ComicSource {
         })
     }
 
-    // 获取请求头
+    // 获取请求头（UA 由 App 自带）
     getJsonHeaders = () => {
         return {
             "Accept": "application/json, text/plain, */*"
         }
+    }
+
+    getWebHeaders = () => {
+        return {
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        }
+    }
+
+    // API 大约限制每秒 3 次，章节列表一次加载会连续翻多页，
+    // 这里统一加间隔，避免并发/连续请求触发限流。
+    _apiLastTime = 0
+
+    async apiGet(url) {
+        const now = Date.now()
+        const wait = this._apiLastTime + 250 - now
+        if (wait > 0) {
+            await new Promise(resolve => setTimeout(resolve, wait))
+        }
+        this._apiLastTime = Date.now()
+        let res = await Network.get(url, this.getJsonHeaders())
+        if (res && (res.status === 429 || res.status === 503)) {
+            await new Promise(resolve => setTimeout(resolve, 1000))
+            this._apiLastTime = Date.now()
+            res = await Network.get(url, this.getJsonHeaders())
+        }
+        return res
     }
 
     // 发现页配置
@@ -204,7 +230,7 @@ class Hipmh extends ComicSource {
         type: "multiPageComicList",
         load: async (page) => {
             const url = `${this.apiBaseUrl}/v1/mangas?sort=updated&page=${page}&per_page=18`
-            const res = await Network.get(url, this.getJsonHeaders())
+            const res = await this.apiGet(url)
 
             if (res.status !== 200) {
                 throw `请求失败: ${res.status}`
@@ -258,7 +284,7 @@ class Hipmh extends ComicSource {
                 }
             }
 
-            const res = await Network.get(url, this.getJsonHeaders())
+            const res = await this.apiGet(url)
             if (res.status !== 200) {
                 throw `请求失败: ${res.status}`
             }
@@ -286,7 +312,7 @@ class Hipmh extends ComicSource {
     search = {
         load: async (keyword, options, page) => {
             const url = `${this.apiBaseUrl}/v1/search?q=${encodeURIComponent(keyword)}&page=${page}&page_size=24`
-            const res = await Network.get(url, this.getJsonHeaders())
+            const res = await this.apiGet(url)
 
             if (res.status !== 200) {
                 throw `搜索请求失败: ${res.status}`
@@ -319,7 +345,7 @@ class Hipmh extends ComicSource {
 
             // 使用API获取漫画详情
             const apiUrl = `${this.apiBaseUrl}/v1/manga?mid=${shortMid}`
-            const apiRes = await Network.get(apiUrl, this.getJsonHeaders())
+            const apiRes = await this.apiGet(apiUrl)
 
             if (apiRes.status !== 200) {
                 throw `漫画详情请求失败: ${apiRes.status}`
@@ -342,8 +368,8 @@ class Hipmh extends ComicSource {
             let allChapters = []
             let page = 1
             while (true) {
-                const chapterUrl = `${this.apiBaseUrl}/v1/manga/chapters?mid=${shortMid}&page=${page}&per_page=100&order=asc`
-                const chapterRes = await Network.get(chapterUrl, this.getJsonHeaders())
+                const chapterUrl = `${this.apiBaseUrl}/v1/manga/chapters?mid=${shortMid}&page=${page}&per_page=50&order=asc`
+                const chapterRes = await this.apiGet(chapterUrl)
 
                 if (chapterRes.status !== 200) {
                     break
@@ -385,7 +411,7 @@ class Hipmh extends ComicSource {
         loadEp: async (comicId, epId) => {
             // 先获取阅读页面
             const readUrl = `${this.readerBaseUrl}/chapter/${epId}`
-            const readRes = await Network.get(readUrl)
+            const readRes = await Network.get(readUrl, this.getWebHeaders())
 
             if (readRes.status !== 200) {
                 throw `阅读页面请求失败: ${readRes.status}`
@@ -409,7 +435,7 @@ class Hipmh extends ComicSource {
 
             // 获取图片数据
             const apiUrl = `${this.apiBaseUrl}/v2/chapter?hid=${apiHid}`
-            const apiRes = await Network.get(apiUrl, this.getJsonHeaders())
+            const apiRes = await this.apiGet(apiUrl)
 
             if (apiRes.status !== 200) {
                 throw `图片接口请求失败: ${apiRes.status}`

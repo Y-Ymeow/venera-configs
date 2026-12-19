@@ -82,7 +82,7 @@
     "name": "嬉皮漫画",
     "fileName": "hipmh.js",
     "key": "hipmh",
-    "version": "1.0.1"
+    "version": "1.0.2"
   },
   {
     "name": "hitomi.la",
@@ -169,7 +169,7 @@
     "name": "Manhwa-raw",
     "fileName": "manhwa-raw.js",
     "key": "manhwa_raw",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "description": "CF 验证由 App 内建 WebView 自动处理"
   },
   {

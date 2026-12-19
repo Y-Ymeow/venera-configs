@@ -2,7 +2,7 @@ class ManhwaRawSource extends ComicSource {
   // Required metadata
   name = "Manhwa-raw";
   key = "manhwa_raw";
-  version = "1.0.1";
+  version = "1.0.2";
   minAppVersion = "1.0.0";
   url =
     "https://gh-proxy.com/https://raw.githubusercontent.com/Y-Ymeow/venera-configs/main/manhwa-raw.js";
@@ -82,29 +82,9 @@ class ManhwaRawSource extends ComicSource {
     return !!doc.querySelector(".wp-pagenavi a.nextpostslink");
   }
 
-  // 首页分页只有「下一页」，没有总页数。首次加载时二分探测一次并缓存。
-  async getMaxPage() {
-    if (this._maxPage) return this._maxPage;
-    const hasList = (body) => body.indexOf('class="page-listing-item"') >= 0;
-    let lo = 1;
-    let hi = 1000;
-    try {
-      let body = await this.fetchBody(`${this.baseUrl}/page/${hi}/`);
-      while (hasList(body) && hi < 4000) {
-        hi *= 2;
-        body = await this.fetchBody(`${this.baseUrl}/page/${hi}/`);
-      }
-      while (lo < hi) {
-        const mid = Math.ceil((lo + hi) / 2);
-        const b = await this.fetchBody(`${this.baseUrl}/page/${mid}/`);
-        if (hasList(b)) lo = mid;
-        else hi = mid - 1;
-      }
-      this._maxPage = Math.max(1, lo);
-    } catch (e) {
-      this._maxPage = 199;
-    }
-    return this._maxPage;
+  // 站点没有总页数，只有「下一页」；有下一页就说明 maxPage 至少是当前页 + 1
+  maxPageFor(doc, page) {
+    return page + (this.hasNextPage(doc) ? 1 : 0);
   }
 
   explore = [
@@ -119,7 +99,7 @@ class ManhwaRawSource extends ComicSource {
         const comics = (doc.querySelectorAll(".page-listing-item .page-item-detail") || [])
           .map((item) => this.parseComic(item))
           .filter(Boolean);
-        return { comics, maxPage: await this.getMaxPage() };
+        return { comics, maxPage: this.maxPageFor(doc, p) };
       },
     },
   ];
@@ -149,7 +129,7 @@ class ManhwaRawSource extends ComicSource {
       const comics = (doc.querySelectorAll(".page-listing-item .page-item-detail") || [])
         .map((item) => this.parseComic(item))
         .filter(Boolean);
-      return { comics, maxPage: await this.getMaxPage() };
+      return { comics, maxPage: this.maxPageFor(doc, p) };
     },
     optionList: [],
   };
@@ -181,31 +161,71 @@ class ManhwaRawSource extends ComicSource {
       const comics = (doc.querySelectorAll(".page-listing-item .page-item-detail") || [])
         .map((item) => this.parseComic(item))
         .filter(Boolean);
-      return { comics, maxPage: p + (this.hasNextPage(doc) ? 1 : 0) };
+      return { comics, maxPage: this.maxPageFor(doc, p) };
     },
   };
 
   comic = {
     loadInfo: async (comicId) => {
       const doc = await this.fetchHtml(this.baseUrl + comicId);
-      const titleEl = doc.querySelector(".post-title h1");
-      let title = this.textOf(titleEl).replace(/\s+/g, " ");
+
+      const h1 = doc.querySelector("#manga-title h1") || doc.querySelector(".post-title h1") || doc.querySelector("h1");
+      let title = this.textOf(h1);
+      const badge = h1 && h1.querySelector ? h1.querySelector(".manga-title-badges") : null;
+      if (badge) {
+        const badgeText = this.textOf(badge);
+        if (badgeText && title.indexOf(badgeText) === 0) {
+          title = title.slice(badgeText.length).trim();
+        }
+      }
       title = title
+        .replace(/\s+/g, " ")
         .replace(/\s*(?:>>|&gt;&gt;)\s*[A-Za-z]+\s*;?\s*$/, "")
         .replace(/^(?:(?:New|UP|HOT|18\+)\s+)+/i, "")
         .trim();
 
       const coverEl = doc.querySelector(".summary_image img");
-      let cover = coverEl && coverEl.attributes ? coverEl.attributes["src"] || "" : "";
+      let cover = "";
+      if (coverEl && coverEl.attributes) {
+        cover =
+          coverEl.attributes["src"] ||
+          coverEl.attributes["data-src"] ||
+          coverEl.attributes["data-lzl-src"] ||
+          "";
+      }
       if (cover.indexOf("//") === 0) cover = "https:" + cover;
+      else if (cover.indexOf("/") === 0) cover = this.baseUrl + cover;
 
       const desc = this.textOf(doc.querySelector(".summary-container"));
-      const authorEl = doc.querySelector(".author-content a");
-      const tags = (doc.querySelectorAll(".genres-content a") || [])
+      const authors = (doc.querySelectorAll(".author-content a") || [])
+        .map((el) => this.textOf(el))
+        .filter(Boolean);
+      const artists = (doc.querySelectorAll(".artist-content a") || [])
+        .map((el) => this.textOf(el))
+        .filter(Boolean);
+      const allAuthors = authors.concat(artists.filter((a) => authors.indexOf(a) < 0));
+      const genres = (doc.querySelectorAll(".genres-content a") || [])
+        .map((el) => this.textOf(el))
+        .filter(Boolean);
+      const tagList = (doc.querySelectorAll(".tags-content a") || [])
         .map((el) => this.textOf(el))
         .filter(Boolean);
 
-      const chapters = new Map();
+      const fieldValue = (label) => {
+        const items = doc.querySelectorAll(".post-content_item") || [];
+        for (const item of items) {
+          const heading = item.querySelector("h5");
+          if (this.textOf(heading).toLowerCase().indexOf(label) >= 0) {
+            return this.textOf(item.querySelector(".summary-content"));
+          }
+        }
+        return "";
+      };
+      const status = fieldValue("status");
+      const type = fieldValue("type");
+
+      // 站点章节列表是最新在前，这里反过来变成从第 1 话开始
+      const chapterList = [];
       let updateTime = "";
       for (const a of doc.querySelectorAll(".listing-chapters_wrap li.wp-manga-chapter a") || []) {
         const href = a.attributes ? a.attributes["href"] || "" : "";
@@ -214,43 +234,65 @@ class ManhwaRawSource extends ComicSource {
         const h4 = a.querySelector("h4");
         const name = this.textOf(h4) || this.textOf(a);
         if (!name) continue;
-        chapters.set(m[1], name);
+        chapterList.push([m[1], name]);
         if (!updateTime) {
-          const li = a.parentNode;
-          const date = li && li.querySelector ? li.querySelector(".chapter-release-date") : null;
-          if (date) updateTime = this.textOf(date);
+          let node = a.parentNode;
+          for (let d = 0; d < 4 && node; d++) {
+            const date = node.querySelector ? node.querySelector(".chapter-release-date") : null;
+            const dateText = this.textOf(date);
+            if (dateText) {
+              updateTime = dateText;
+              break;
+            }
+            node = node.parentNode;
+          }
         }
       }
+      const chapters = {};
+      for (const [id, name] of chapterList.reverse()) {
+        chapters[id] = name;
+      }
+
+      const tags = {};
+      if (allAuthors.length) tags["作者"] = allAuthors;
+      if (genres.length) tags["分类"] = genres;
+      if (tagList.length) tags["标签"] = tagList;
+      if (status) tags["状态"] = [status];
+      if (type) tags["类型"] = [type];
 
       return new ComicDetails({
         title: title || "未知标题",
-        author: authorEl ? this.textOf(authorEl) : "未知作者",
+        author: allAuthors.join(", ") || "未知作者",
         description: desc,
         cover,
-        tags: tags.length ? { 标签: tags } : {},
+        tags,
         chapters,
         updateTime,
       });
     },
 
-    // 章节图片地址被站点内联脚本拆成碎片，这里按同一算法还原
+    // 章节页图片被站点用随机类名/随机属性名 + SHA-256 派生密钥 + base64 隐藏
     loadEp: async (comicId, chapterId) => {
-      const path = String(chapterId).replace(/^\/nkew\//, "/manga/");
+      let path = String(chapterId);
+      if (path.indexOf("/") !== 0) path = "/" + path;
       const body = await this.fetchBody(this.baseUrl + path);
       if (body.indexOf("Welcome to the reader") >= 0) {
         throw new Error("阅读验证失效，请重新打开章节");
       }
 
-      const decode = this.newFragmentDecoder(body);
-      const images = [];
-      const re = /data-motuhora="([^"]*)"\s+data-wafujeg="([^"]*)"/g;
-      let m;
-      while ((m = re.exec(body))) {
-        try {
-          const o = JSON.parse(decode(m[1] + m[2]));
-          const im = String(o.t || "").match(/src="([^"]+)"/);
-          if (im) images.push(im[1].trim());
-        } catch (e) {}
+      let images = this.decodeProtectedImages(body);
+      if (!images.length) {
+        // 兼容旧版 data-motuhora / data-wafujeg 格式
+        const decode = this.newFragmentDecoder(body);
+        const re = /data-motuhora="([^"]*)"\s+data-wafujeg="([^"]*)"/g;
+        let m;
+        while ((m = re.exec(body))) {
+          try {
+            const o = JSON.parse(decode(m[1] + m[2]));
+            const im = String(o.t || "").match(/src="([^"]+)"/);
+            if (im) images.push(im[1].trim());
+          } catch (e) {}
+        }
       }
       if (!images.length) throw new Error("未找到章节图片");
       return { images };
@@ -265,21 +307,8 @@ class ManhwaRawSource extends ComicSource {
     }),
   };
 
-  // 复刻站点章节页的内联解码器：SHA-256 派生 XOR 密钥 + base64
-  newFragmentDecoder(body) {
-    let h = ["c54620a5", "8c7896e4", "f5b4ff1dc1693a0b6e", "2df", "a4c72f84bf2"];
-    let rot = 50;
-    const hi = body.indexOf("_epiwug");
-    if (hi >= 0) {
-      const hm = body.slice(hi).match(/h=\[([^\]]+)\]/);
-      if (hm) {
-        const parts = hm[1].match(/"[^"]*"/g);
-        if (parts && parts.length >= 5) h = parts.map((s) => s.slice(1, -1));
-      }
-      const rm = body.slice(hi).match(/\((\d+)\)%y/);
-      if (rm) rot = parseInt(rm[1], 10);
-    }
-
+  // SHA-256，返回 32 字节二进制字符串（与站点脚本一致）
+  sha256(A) {
     const X = [];
     const W = [];
     let O = 0;
@@ -298,66 +327,208 @@ class ManhwaRawSource extends ComicSource {
         X[O++] = F(Math.pow(Z, 1 / 3));
       }
     }
+    const z = W.slice();
+    const c = [];
+    const R = A.length * 8;
+    let J, G, E, M, S;
+    let p = "";
+    const f = (r, I) => (r >>> I) | (r << (32 - I));
+    A += "\x80";
+    while (A.length % 64 - 56) A += "\x00";
+    A += "\x00\x00\x00\x00" +
+      String.fromCharCode((R >>> 24) & 255, (R >>> 16) & 255, (R >>> 8) & 255, R & 255);
+    for (J = 0; J < A.length; J += 64) {
+      E = z.slice();
+      for (G = 0; G < 64; G++) {
+        if (G < 16) {
+          c[G] =
+            (A.charCodeAt(J + 4 * G) << 24) |
+            (A.charCodeAt(J + 4 * G + 1) << 16) |
+            (A.charCodeAt(J + 4 * G + 2) << 8) |
+            A.charCodeAt(J + 4 * G + 3);
+        } else {
+          M = c[G - 15];
+          S = c[G - 2];
+          c[G] =
+            (c[G - 16] +
+              (f(M, 7) ^ f(M, 18) ^ (M >>> 3)) +
+              c[G - 7] +
+              (f(S, 17) ^ f(S, 19) ^ (S >>> 10))) |
+            0;
+        }
+        M =
+          (E[7] +
+            (f(E[4], 6) ^ f(E[4], 11) ^ f(E[4], 25)) +
+            (E[4] & E[5] ^ ~E[4] & E[6]) +
+            X[G] +
+            c[G]) |
+          0;
+        S =
+          ((f(E[0], 2) ^ f(E[0], 13) ^ f(E[0], 22)) +
+            (E[0] & E[1] ^ E[0] & E[2] ^ E[1] & E[2])) |
+          0;
+        E = [M + S | 0].concat(E);
+        E[4] = E[4] + M | 0;
+        E.pop();
+      }
+      for (G = 0; G < 8; G++) z[G] = z[G] + E[G] | 0;
+    }
+    for (J = 0; J < 8; J++) {
+      p += String.fromCharCode(
+        (z[J] >>> 24) & 255,
+        (z[J] >>> 16) & 255,
+        (z[J] >>> 8) & 255,
+        z[J] & 255,
+      );
+    }
+    return p;
+  }
+
+  decodeWithKey(cipher, makeKeystream, rotation) {
+    let C = String(cipher).split("-").join("+").split("_").join("/");
+    while (C.length % 4) C += "=";
+    let b = atob(C);
+    const y = b.length;
+    if (!y) return "";
+    if (rotation) {
+      const Q = rotation % y;
+      if (Q) b = b.substr(y - Q) + b.substr(0, y - Q);
+    }
+    let keystream = "";
+    for (let T = 0; keystream.length < y; T++) {
+      keystream += makeKeystream(T);
+    }
+    let e = "";
+    for (let T = 0; T < y; T++) {
+      e += String.fromCharCode(b.charCodeAt(T) ^ keystream.charCodeAt(T));
+    }
+    return decodeURIComponent(escape(e));
+  }
+
+  // 新版章节页：每次随机类名、随机属性名、随机密钥。
+  // 从内联脚本里收集候选密钥并尝试解密，成功后再解全部图片片段。
+  decodeProtectedImages(body) {
+    const scriptRe = /<script[^>]*>([\s\S]*?)<\/script>/gi;
+    let script = null;
+    let attr = null;
+    let sm;
+    while ((sm = scriptRe.exec(body))) {
+      const s = sm[1];
+      if (s.indexOf("atob") < 0 || s.indexOf("JSON.parse") < 0) continue;
+      const am = s.match(/querySelectorAll\(\s*["']\[([A-Za-z0-9_-]+)\]["']\s*\)/);
+      if (!am || am[1].indexOf("data-") !== 0) continue;
+      script = s;
+      attr = am[1];
+      break;
+    }
+    if (!script) return [];
+
+    const attrs = [];
+    const re = new RegExp(attr + '\\s*=\\s*"([^"]*)"', "g");
+    let m;
+    while ((m = re.exec(body))) attrs.push(m[1]);
+    if (!attrs.length) return [];
+
+    const keys = [];
+    const seen = {};
+    const addKey = (k) => {
+      if (k && !seen[k] && k.length >= 8) {
+        seen[k] = 1;
+        keys.push(k);
+      }
+    };
+    const nibble = (s) => {
+      let out = "";
+      for (let i = 0; i < s.length; i++) {
+        const code = s.charCodeAt(i);
+        const v = ((code < 58 ? code - 48 : code - 87) + 9) & 15;
+        out += String.fromCharCode(v < 10 ? v + 48 : v + 87);
+      }
+      return out;
+    };
+    const hex36 = (s) => {
+      const v = parseInt(s, 36);
+      return isNaN(v) ? "" : v.toString(16).slice(1);
+    };
+    const arrRe = /(?:var|let|const)\s+[\w$]+\s*=\s*\[((?:\s*["'][^"']*["']\s*,?)+)\]/g;
+    let am2;
+    while ((am2 = arrRe.exec(script))) {
+      const parts = (am2[1].match(/["'][^"']*["']/g) || []).map((x) => x.slice(1, -1));
+      if (!parts.length) continue;
+      const transforms = [(s) => s, nibble, hex36];
+      for (const tr of transforms) {
+        const vals = parts.map(tr);
+        const cands = [vals.join("")];
+        if (vals.length > 3) cands.push(vals.slice(0, 3).join(""));
+        if (vals.length > 2) cands.push(vals.slice(2).join(""));
+        for (const c of cands) addKey(c);
+      }
+    }
+    if (!keys.length) return [];
+
+    const rotMatch = script.match(/\(0x([0-9a-fA-F]+)\)\s*%\s*b/) || script.match(/\((\d+)\)\s*%\s*b/);
+    const rot = rotMatch
+      ? parseInt(rotMatch[1], rotMatch[0].indexOf("0x") >= 0 ? 16 : 10)
+      : 0;
+    const rotations = rot ? [rot, 0] : [0];
+
+    let decoder = null;
+    for (const key of keys) {
+      for (const order of [0, 1]) {
+        const makeKs = order === 0
+          ? (block) => this.sha256(key + ":" + block)
+          : (block) => this.sha256(block + ":" + key);
+        for (const r of rotations) {
+          let text;
+          try {
+            text = this.decodeWithKey(attrs[0], makeKs, r);
+          } catch (e) {
+            continue;
+          }
+          if (text.indexOf('"t"') < 0) continue;
+          try {
+            const o = JSON.parse(text);
+            if (o && typeof o.t === "string") {
+              decoder = (c) => this.decodeWithKey(c, makeKs, r);
+              break;
+            }
+          } catch (e) {}
+        }
+        if (decoder) break;
+      }
+      if (decoder) break;
+    }
+    if (!decoder) return [];
+
+    const images = [];
+    for (const value of attrs) {
+      try {
+        const o = JSON.parse(decoder(value));
+        if (!o || typeof o.t !== "string" || o.d) continue;
+        const im = o.t.match(/src\s*=\s*["']\s*([^"']+?)\s*["']/i);
+        if (im) images.push(im[1]);
+      } catch (e) {}
+    }
+    return images;
+  }
+
+  // 旧版站点章节页的内联解码器：SHA-256 派生 XOR 密钥 + base64
+  newFragmentDecoder(body) {
+    let h = ["c54620a5", "8c7896e4", "f5b4ff1dc1693a0b6e", "2df", "a4c72f84bf"];
+    let rot = 50;
+    const hi = body.indexOf("_epiwug");
+    if (hi >= 0) {
+      const hm = body.slice(hi).match(/h=\[([^\]]+)\]/);
+      if (hm) {
+        const parts = hm[1].match(/"[^"]*"/g);
+        if (parts && parts.length >= 5) h = parts.map((s) => s.slice(1, -1));
+      }
+      const rm = body.slice(hi).match(/\((\d+)\)%y/);
+      if (rm) rot = parseInt(rm[1], 10);
+    }
+
     const K = h[3] + h[4] + h[2];
     const u = "~";
-    const f = (r, I) => (r >>> I) | (r << (32 - I));
-    const cekileb = (A) => {
-      const z = W.slice();
-      const c = [];
-      const R = A.length * 8;
-      let J, G, E, M, S;
-      let p = "";
-      A += "\x80";
-      while (A.length % 64 - 56) A += "\x00";
-      A += "\x00\x00\x00\x00" +
-        String.fromCharCode((R >>> 24) & 255, (R >>> 16) & 255, (R >>> 8) & 255, R & 255);
-      for (J = 0; J < A.length; J += 64) {
-        E = z.slice();
-        for (G = 0; G < 64; G++) {
-          if (G < 16) {
-            c[G] =
-              (A.charCodeAt(J + 4 * G) << 24) |
-              (A.charCodeAt(J + 4 * G + 1) << 16) |
-              (A.charCodeAt(J + 4 * G + 2) << 8) |
-              A.charCodeAt(J + 4 * G + 3);
-          } else {
-            M = c[G - 15];
-            S = c[G - 2];
-            c[G] =
-              (c[G - 16] +
-                (f(M, 7) ^ f(M, 18) ^ (M >>> 3)) +
-                c[G - 7] +
-                (f(S, 17) ^ f(S, 19) ^ (S >>> 10))) |
-              0;
-          }
-          M =
-            (E[7] +
-              (f(E[4], 6) ^ f(E[4], 11) ^ f(E[4], 25)) +
-              (E[4] & E[5] ^ ~E[4] & E[6]) +
-              X[G] +
-              c[G]) |
-            0;
-          S =
-            ((f(E[0], 2) ^ f(E[0], 13) ^ f(E[0], 22)) +
-              (E[0] & E[1] ^ E[0] & E[2] ^ E[1] & E[2])) |
-            0;
-          E = [M + S | 0].concat(E);
-          E[4] = E[4] + M | 0;
-          E.pop();
-        }
-        for (G = 0; G < 8; G++) z[G] = z[G] + E[G] | 0;
-      }
-      for (J = 0; J < 8; J++) {
-        p += String.fromCharCode(
-          (z[J] >>> 24) & 255,
-          (z[J] >>> 16) & 255,
-          (z[J] >>> 8) & 255,
-          z[J] & 255,
-        );
-      }
-      return p;
-    };
-
     let keystream = "";
     return (C) => {
       C = String(C).split("-").join("+").split("_").join("/");
@@ -369,7 +540,7 @@ class ManhwaRawSource extends ComicSource {
         b = b.substr(y - Q) + b.substr(0, y - Q);
       }
       for (let T = keystream.length >> 5; keystream.length < y; T++) {
-        keystream += cekileb([K, u, T].join(""));
+        keystream += this.sha256([K, u, T].join(""));
       }
       let e = "";
       for (let T = 0; T < y; T++) {
