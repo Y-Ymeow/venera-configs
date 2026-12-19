@@ -239,8 +239,17 @@ class Manwa extends ComicSource {
   }
 
   get domain() {
-    return this._base || "https://" + this.line;
+    const selected = this.line;
+    if (this._lineSettingSnapshot === null) {
+      this._lineSettingSnapshot = selected;
+    } else if (this._lineSettingSnapshot !== selected) {
+      this._lineSettingSnapshot = selected;
+      this._base = null;
+    }
+    return this._base || "https://" + selected;
   }
+
+  _lineSettingSnapshot = null;
 
   // 供移植过来的 B 版辅助函数使用
   get baseUrl() {
@@ -411,6 +420,11 @@ class Manwa extends ComicSource {
     return { base, body: res.body || "" };
   }
 
+  async _postFetch(url, headers, body) {
+    const fres = await fetch(url, { method: "POST", headers: headers, body: body });
+    return { status: fres.status, headers: fres.headers || {}, body: await fres.text() };
+  }
+
   async postForm(path, obj) {
     const base = this._favBase;
     const body = Object.keys(obj || {})
@@ -419,7 +433,7 @@ class Manwa extends ComicSource {
     const headers = this.ajaxHeaders(base + "/");
     const ck = this.authCookie();
     if (ck) headers["Cookie"] = ck;
-    const res = await Network.post(base + path, headers, body);
+    const res = await this._postFetch(base + path, headers, body);
     if (!res) throw new Error("请求无响应");
     try {
       return JSON.parse(res.body);
@@ -682,6 +696,27 @@ class Manwa extends ComicSource {
     );
   }
 
+  _imageSourceParam() {
+    return String(this.loadSetting("imageSource") || "").replace(/^[?&]/, "");
+  }
+
+  applyImageSource(url) {
+    const raw = this._imageSourceParam();
+    const hashIdx = String(url).indexOf("#");
+    const hash = hashIdx >= 0 ? String(url).slice(hashIdx) : "";
+    let main = hashIdx >= 0 ? String(url).slice(0, hashIdx) : String(url);
+    const qIdx = main.indexOf("?");
+    let path = qIdx >= 0 ? main.slice(0, qIdx) : main;
+    let query = qIdx >= 0 ? main.slice(qIdx + 1) : "";
+    const pairs = query
+      .split("&")
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .filter((x) => x.split("=")[0] !== "v");
+    if (raw) pairs.push(raw);
+    return path + (pairs.length ? "?" + pairs.join("&") : "") + hash;
+  }
+
   // /static/upload/ 与 /static/upload2/ 的图片都换到可用图床域名
   fixImageUrl(url) {
     if (!url) return url;
@@ -807,7 +842,7 @@ class Manwa extends ComicSource {
         const h2 = Object.assign({}, h, {
           "Content-Type": "application/x-www-form-urlencoded",
         });
-        await Network.post(base + "/users/welfare", h2, "action=ad_bonus");
+        await this._postFetch(base + "/users/welfare", h2, "action=ad_bonus");
       } catch (e) {}
     }
 
@@ -1038,7 +1073,7 @@ class Manwa extends ComicSource {
 
   comic = {
     loadInfo: async (id) => {
-      const cacheKey = `comic.${id}.info`;
+      const cacheKey = `comic.${id}.info.${this.imageHostName}`;
       return this._withCache(cacheKey, async () => {
         const r = await this.fetchHtml(`/book/${id}`);
         const doc = new HtmlDocument(r.body);
@@ -1131,7 +1166,7 @@ class Manwa extends ComicSource {
     // 长章节按每页 100 张拆分，取完所有页；图片列表复用缓存开关
     loadEp: async (comicId, epId) => {
       if (!epId) throw new Error("章节 id 无效");
-      const cacheKey = `comic.${comicId}.ep.${epId}.images`;
+      const cacheKey = `comic.${comicId}.ep.${epId}.images.${this.line}.${this.imageHostName}.${this._imageSourceParam()}`;
       return this._withCache(cacheKey, async () => {
         const imageSourceParam = this.loadSetting("imageSource") || "";
         const fetchPage = async (page) => {
@@ -1179,7 +1214,7 @@ class Manwa extends ComicSource {
     },
 
     onImageLoad: (url, comicId, epId) => ({
-      url,
+      url: this.applyImageSource(this.fixImageUrl(url)),
       headers: {
         Referer: this.domain + "/",
         "User-Agent": this.ua,
@@ -2712,7 +2747,7 @@ class Manwa extends ComicSource {
         "username=" + encodeURIComponent(account) +
         "&password=" + encodeURIComponent(pwd) +
         "&captcha=" + encodeURIComponent(code);
-      const res = await Network.post(base + "/login", headers, body);
+      const res = await this._postFetch(base + "/login", headers, body);
       let json;
       try { json = JSON.parse(res.body); } catch (e) {
         throw new Error("登录响应异常: HTTP " + res.status);

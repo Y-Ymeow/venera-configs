@@ -181,8 +181,8 @@ class Hipmh extends ComicSource {
         const recent = !!(opts && opts.recent);
         const home = !!(opts && opts.home);
         const selector = recent
-            ? ".recent-updates-list a[href^=/works/]"
-            : (home ? ".banner-slide a[href^=/works/], .featured-card-link, .manga-card-link" : ".manga-card-link");
+            ? ".recent-updates-list a[href^='/works/']"
+            : (home ? ".banner-slide a[href^='/works/'], .featured-card-link, .manga-card-link" : ".manga-card-link");
         const els = doc.querySelectorAll(selector);
         const comics = [];
         const seen = new Set();
@@ -230,12 +230,12 @@ class Hipmh extends ComicSource {
         let cover = "";
         if (config && config.attributes) cover = this._coverUrl(config.attributes["data-cover"] || "");
         const authors = [];
-        for (const a of doc.querySelectorAll("a[href^=/author/]")) {
+        for (const a of doc.querySelectorAll("a[href^='/author/']")) {
             const t = (a.text || "").trim();
             if (t && !authors.includes(t)) authors.push(t);
         }
         const tags = [];
-        for (const a of doc.querySelectorAll("#d-tab-info a[href^=/tag/]")) {
+        for (const a of doc.querySelectorAll("#d-tab-info a[href^='/tag/']")) {
             const t = (a.text || "").trim().replace(/^#/, "");
             if (t && !tags.includes(t)) tags.push(t);
         }
@@ -286,7 +286,7 @@ class Hipmh extends ComicSource {
             const total = body && body.attributes ? parseInt(body.attributes["data-total-count"]) : 0;
             cdoc.dispose();
             if (!(total > 0)) throw "网站没有提供随机作品清单";
-            const index = randomInt(1, total);
+            const index = randomInt(1, total + 1);
             const html = await this._getHtml(`${this.siteBase}/works/go?m=${index}`);
             const doc = new HtmlDocument(html);
             let workId = "";

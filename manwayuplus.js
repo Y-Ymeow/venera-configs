@@ -160,9 +160,13 @@ class ManwaYuPlus extends ComicSource {
                 }
             }
             try {
-                const res = method === "POST"
-                    ? await Network.post(url, headers, body)
-                    : await Network.get(url, headers);
+                let res;
+                if (method === "POST") {
+                    const fres = await fetch(url, { method: "POST", headers: headers, body: body });
+                    res = { status: fres.status, body: await fres.text() };
+                } else {
+                    res = await Network.get(url, headers);
+                }
                 if (!res) continue;
                 if (res.status !== 200) {
                     lastErr = `HTTP ${res.status}`;
@@ -488,7 +492,6 @@ class ManwaYuPlus extends ComicSource {
                 return bytes;
             }
             const out = new Uint8Array(dec);
-            if (isImage(out)) return out.buffer;
             if (out.length >= 1) {
                 const pad = out[out.length - 1];
                 if (pad >= 1 && pad <= 16 && pad <= out.length) {
@@ -502,6 +505,7 @@ class ManwaYuPlus extends ComicSource {
                     }
                 }
             }
+            if (isImage(out)) return out.buffer;
             return bytes;
         } catch (e) {
             return bytes;

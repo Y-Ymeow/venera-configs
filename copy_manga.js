@@ -276,9 +276,14 @@ class CopyManga extends ComicSource {
         return this._checkResponse(await Network.get(url, this.apiHeaders));
     }
 
+    async _postText(url, headers, body) {
+        const fres = await fetch(url, { method: "POST", headers: headers, body: body });
+        return { status: fres.status, headers: fres.headers || {}, body: await fres.text() };
+    }
+
     async _postForm(url, body) {
         const headers = { ...this.apiHeaders, "Content-Type": "application/x-www-form-urlencoded;charset=utf-8" };
-        return this._checkResponse(await Network.post(url, headers, body));
+        return this._checkResponse(await this._postText(url, headers, body));
     }
 
     _toComic(c, mode, resolution) {
@@ -313,7 +318,7 @@ class CopyManga extends ComicSource {
                 + "&source=" + encodeURIComponent(preset.loginSource)
                 + "&version=" + encodeURIComponent(preset.loginVersion)
                 + "&platform=" + encodeURIComponent(String(this._platformValue() || "1"));
-            const res = await Network.post(
+            const res = await this._postText(
                 `${this.apiBase}/login`,
                 {
                     ...this.apiHeaders,

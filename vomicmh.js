@@ -161,11 +161,12 @@ class VomicMHPlus extends ComicSource {
     account = {
         login: async (account, pwd) => {
             const body = "identity=" + encodeURIComponent(account) + "&password=" + encodeURIComponent(pwd);
-            const res = await Network.post(
-                `${this.apiBase}/login`,
-                this._headers({ "Content-Type": "application/x-www-form-urlencoded;charset=utf-8" }),
-                body
-            );
+            const fres = await fetch(`${this.apiBase}/login`, {
+                method: "POST",
+                headers: this._headers({ "Content-Type": "application/x-www-form-urlencoded;charset=utf-8" }),
+                body: body,
+            });
+            const res = { status: fres.status, body: await fres.text() };
             if (!res) throw "网络请求失败";
             let json;
             try {
