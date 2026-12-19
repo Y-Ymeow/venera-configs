@@ -2,7 +2,7 @@
 class ManwaYuPlus extends ComicSource {
     name = "漫蛙2Plus"
     key = "manwayuplus"
-    version = "1.0.1"
+    version = "1.0.2"
     minAppVersion = "1.6.0"
     url = "https://cdn.jsdelivr.net/gh/Y-Ymeow/venera-configs@main/manwayuplus.js"
 
@@ -50,6 +50,8 @@ class ManwaYuPlus extends ComicSource {
         ["svip.mwtt.cc", "稳定源"],
         ["mg.mwre.cc", "备用源二"],
     ]
+
+    _coverCache = new Map()
 
     settings = {
         api_host: {
@@ -112,6 +114,66 @@ class ManwaYuPlus extends ComicSource {
         if (!url) return "";
         const host = this._setting("image_host", "tu.mhttu.cc");
         return String(url).replace(/^https?:\/\/[^\/]+/i, "https://" + host);
+    }
+
+    _isImageBytes(bytes) {
+        const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+        if (b.length < 4) return false;
+        return (b[0] === 0xFF && b[1] === 0xD8) ||
+            (b[0] === 0x89 && b[1] === 0x50) ||
+            (b[0] === 0x47 && b[1] === 0x49) ||
+            (b[0] === 0x52 && b[1] === 0x49);
+    }
+
+    _imageMime(bytes) {
+        const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+        if (b.length >= 2 && b[0] === 0xFF && b[1] === 0xD8) return "image/jpeg";
+        if (b.length >= 2 && b[0] === 0x89 && b[1] === 0x50) return "image/png";
+        if (b.length >= 2 && b[0] === 0x47 && b[1] === 0x49) return "image/gif";
+        if (b.length >= 2 && b[0] === 0x52 && b[1] === 0x49) return "image/webp";
+        return "image/jpeg";
+    }
+
+    async _mapLimit(items, limit, fn) {
+        const results = new Array(items.length);
+        let cursor = 0;
+        const worker = async () => {
+            while (true) {
+                const i = cursor++;
+                if (i >= items.length) return;
+                results[i] = await fn(items[i], i);
+            }
+        };
+        const n = Math.min(limit, items.length);
+        await Promise.all(Array.from({ length: n }, () => worker()));
+        return results;
+    }
+
+    async _loadCover(url) {
+        if (!url) return "";
+        const cdn = this._coverUrl(url);
+        if (this._coverCache.has(cdn)) return this._coverCache.get(cdn);
+        try {
+            const res = await Network.fetchBytes("GET", cdn, {
+                "Referer": this.baseUrl + "/",
+                "User-Agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36",
+            });
+            if (!res || res.status !== 200 || !res.body) throw new Error("HTTP " + (res ? res.status : "no response"));
+            let bytes = res.body;
+            if (!this._isImageBytes(bytes)) {
+                bytes = await this._decryptImage(bytes);
+            }
+            if (this._isImageBytes(bytes)) {
+                const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+                const ab = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+                const b64 = Convert.encodeBase64(ab);
+                const dataUrl = "data:" + this._imageMime(u8) + ";base64," + b64;
+                this._coverCache.set(cdn, dataUrl);
+                return dataUrl;
+            }
+        } catch (e) {}
+        this._coverCache.set(cdn, cdn);
+        return cdn;
     }
 
     get baseUrl() {
@@ -197,7 +259,7 @@ class ManwaYuPlus extends ComicSource {
         throw lastErr;
     }
 
-    _toComic(item, mode) {
+    async _toComic(item, mode) {
         if (!item) return null;
         let id = "";
         if (item.id !== undefined && item.id !== null) id = String(item.id);
@@ -208,7 +270,7 @@ class ManwaYuPlus extends ComicSource {
             id,
             title: this._cc(item.title || "", mode),
             subTitle: this._cc(item.author || "", mode),
-            cover: this._coverUrl(item.pic || item.cover || ""),
+            cover: await this._loadCover(item.pic || item.cover || ""),
             tags,
             description: this._cc(item.intro || item.description || "", mode),
         });
@@ -260,7 +322,7 @@ class ManwaYuPlus extends ComicSource {
                 const list = Array.isArray(data.list) ? data.list : [];
                 const total = parseInt(data.total) || 0;
                 return {
-                    comics: list.map((x) => this._toComic(x, mode)).filter(Boolean),
+                    comics: (await this._mapLimit(list, 6, (x) => this._toComic(x, mode))).filter(Boolean),
                     maxPage: total > 0 ? Math.max(p, Math.ceil(total / 36)) : p,
                 };
             },
@@ -276,7 +338,7 @@ class ManwaYuPlus extends ComicSource {
                 const list = Array.isArray(data.list) ? data.list : [];
                 const total = parseInt(data.total) || 0;
                 return {
-                    comics: list.map((x) => this._toComic(x, mode)).filter(Boolean),
+                    comics: (await this._mapLimit(list, 6, (x) => this._toComic(x, mode))).filter(Boolean),
                     maxPage: total > 0 ? Math.max(p, Math.ceil(total / 36)) : p,
                 };
             },
@@ -312,7 +374,7 @@ class ManwaYuPlus extends ComicSource {
             const list = Array.isArray(data.list) ? data.list : [];
             const total = parseInt(data.total) || 0;
             return {
-                comics: list.map((x) => this._toComic(x, mode)).filter(Boolean),
+                comics: (await this._mapLimit(list, 6, (x) => this._toComic(x, mode))).filter(Boolean),
                 maxPage: total > 0 ? Math.max(p, Math.ceil(total / 36)) : p,
             };
         },
@@ -351,7 +413,7 @@ class ManwaYuPlus extends ComicSource {
                 const list = Array.isArray(data.list) ? data.list : [];
                 const total = parseInt(data.total) || 0;
                 return {
-                    comics: list.map((x) => this._toComic(x, mode)).filter(Boolean),
+                    comics: (await this._mapLimit(list, 6, (x) => this._toComic(x, mode))).filter(Boolean),
                     maxPage: total > 0 ? Math.max(p, Math.ceil(total / 36)) : p,
                 };
             }
@@ -362,7 +424,7 @@ class ManwaYuPlus extends ComicSource {
             if (!list.length) throw "没有找到相关漫画";
             const total = parseInt(data.total) || 0;
             return {
-                comics: list.map((x) => this._toComic(x, mode)).filter(Boolean),
+                comics: (await this._mapLimit(list, 6, (x) => this._toComic(x, mode))).filter(Boolean),
                 maxPage: Math.ceil(total / 20) || p,
             };
         },
@@ -386,7 +448,7 @@ class ManwaYuPlus extends ComicSource {
             if (!chapters.size) throw "没有找到章节";
             const details = new ComicDetails({
                 title: this._cc(data.title || "", mode),
-                cover: this._coverUrl(data.cover || ""),
+                cover: await this._loadCover(data.cover || ""),
                 description: this._cc(data.intro || "", mode),
                 tags: {
                     "作者": [this._cc(data.author || "", mode)],
