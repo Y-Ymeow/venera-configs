@@ -70,7 +70,13 @@ class ManwaYuPlus extends ComicSource {
         image_host: {
             title: "图片线路",
             type: "select",
-            options: this.imageHosts.map((x) => ({ value: x[0], text: `${x[1]} ${x[0]}` })),
+            options: [
+                { value: "tu.mhttu.cc", text: "高速源（当前） tu.mhttu.cc" },
+                { value: "tu.mwzu.cc", text: "高速源（备用） tu.mwzu.cc" },
+                { value: "fm.mwtt.cc", text: "备用源一 fm.mwtt.cc" },
+                { value: "svip.mwtt.cc", text: "稳定源 svip.mwtt.cc" },
+                { value: "mg.mwre.cc", text: "备用源二 mg.mwre.cc" },
+            ],
             default: "tu.mhttu.cc",
         },
         cc: {
@@ -274,8 +280,8 @@ class ManwaYuPlus extends ComicSource {
                 name: "主题",
                 type: "fixed",
                 itemType: "category",
-                categories: this.themes.map((x) => x[0]),
-                categoryParams: this.themes.map((x) => x[1]),
+                categories: ["熱血", "玄幻", "戀愛", "冒險", "古風", "都市", "穿越", "奇幻", "搞笑", "少男", "戰鬥", "重生", "逆襲", "爆笑", "少年", "後宮", "系統", "BL", "韓漫", "完整版", "19r", "台版"],
+                categoryParams: ["hotblooded", "xuanhuan", "romance", "adventure", "historical", "urban", "transmigration", "fantasy", "comedy", "shounen", "action", "rebirth", "counterattack", "hilarious", "youth", "harem", "system", "bl", "manhwa", "fullversion", "19plus", "taiwanver"], 
             },
         ],
         enableRankingPage: false,

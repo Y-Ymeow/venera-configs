@@ -401,8 +401,8 @@ class Hipmh extends ComicSource {
                 name: "探索 / 榜单 / 分类",
                 type: "fixed",
                 itemType: "category",
-                categories: this.browseOptions.map((x) => x[0]),
-                categoryParams: this.browseOptions.map((x) => x[1]),
+                categories: ["人气榜", "本周热门", "首页推荐", "首页近期更新", "最新上架", "完结推荐", "随机作品", "类型 · 国漫", "类型 · 韩漫", "类型 · 日漫", "题材 · 系统", "题材 · 玄幻", "题材 · 穿越", "题材 · 大女主", "题材 · 逆袭", "题材 · 武侠", "题材 · 重生", "题材 · 动作", "题材 · 冒险", "题材 · 复仇", "题材 · 异能", "题材 · 剧情", "题材 · 宫斗", "标签 · 高分韩漫", "标签 · 高分国漫", "标签 · 人气榜新上榜", "标签 · 完结榜新上榜", "状态 · 连载中", "状态 · 已完结"],
+                categoryParams: ["/popularity", "/weekly", "/", "/#recent", "/new-releases", "/completed", "/random", "/category/cn", "/category/ko", "/category/jp", "/genre/xi-tong", "/genre/xuan-huan", "/genre/chuan-yue", "/genre/da-nv-zhu", "/genre/ni-xi", "/genre/wu-xia", "/genre/chong-sheng", "/genre/dong-zuo", "/genre/mao-xian", "/genre/fu-chou", "/genre/yi-neng", "/genre/ju-qing", "/genre/gong-dou", "/tag/gao-fen-han-man", "/tag/gao-fen-guo-man", "/tag/ren-qi-bang-xin-shang-bang", "/tag/wan-jie-bang-xin-shang-bang", "/status/ongoing", "/status/completed"], 
             },
         ],
         enableRankingPage: false,
@@ -561,9 +561,13 @@ class Hipmh extends ComicSource {
                 const orderId = Number(data.order_id);
                 const sid = Number(data.sid);
                 if (!Number.isFinite(orderId) || !Number.isFinite(sid)) throw "图片排序资料不完整";
-                const n = BigInt(images.length);
-                const mask = ((BigInt(sid) * 2654435761n) ^ (n * 2246822507n)) % n;
-                const idx = Number(BigInt(orderId) ^ mask);
+                const n = images.length;
+                const mulA = this._mul32(sid >>> 0, 2654435761);
+                const mulB = this._mul32(n >>> 0, 2246822507);
+                const xHi = (mulA[0] ^ mulB[0]) >>> 0;
+                const xLo = (mulA[1] ^ mulB[1]) >>> 0;
+                const mask = ((xHi % n) * (4294967296 % n) + (xLo % n)) % n;
+                const idx = (((Number(orderId) >>> 0) ^ mask) >>> 0);
                 if (!(idx >= 0 && idx < images.length)) throw "图片排序格式已变更，请更新源";
                 images = images.filter((_, i) => i !== idx);
             }
@@ -606,6 +610,21 @@ class Hipmh extends ComicSource {
                 return m ? m[1] : null;
             },
         },
+    }
+
+    _mul32(a, b) {
+        const a0 = a & 0xffff;
+        const a1 = a >>> 16;
+        const b0 = b & 0xffff;
+        const b1 = b >>> 16;
+        const p0 = a0 * b0;
+        const p1 = a0 * b1;
+        const p2 = a1 * b0;
+        const p3 = a1 * b1;
+        const carry = (p0 >>> 16) + (p1 & 0xffff) + (p2 & 0xffff);
+        const lo = ((p0 & 0xffff) | ((carry & 0xffff) << 16)) >>> 0;
+        const hi = (p3 + (p1 >>> 16) + (p2 >>> 16) + (carry >>> 16)) >>> 0;
+        return [hi, lo];
     }
 
     decodeImages(raw) {
