@@ -2,7 +2,7 @@
 class VomicMHPlus extends ComicSource {
     name = "vomic漫+"
     key = "vomicmh"
-    version = "1.0.0"
+    version = "1.0.1"
     minAppVersion = "1.6.0"
     url = "https://cdn.jsdelivr.net/gh/Y-Ymeow/venera-configs@main/vomicmh.js"
 

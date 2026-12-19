@@ -2,7 +2,7 @@
 class ManwaYuPlus extends ComicSource {
     name = "漫蛙2Plus"
     key = "manwayuplus"
-    version = "1.0.0"
+    version = "1.0.1"
     minAppVersion = "1.6.0"
     url = "https://cdn.jsdelivr.net/gh/Y-Ymeow/venera-configs@main/manwayuplus.js"
 
@@ -108,6 +108,12 @@ class ManwaYuPlus extends ComicSource {
         return this._setting("cc", "s");
     }
 
+    _coverUrl(url) {
+        if (!url) return "";
+        const host = this._setting("image_host", "tu.mhttu.cc");
+        return String(url).replace(/^https?:\/\/[^\/]+/i, "https://" + host);
+    }
+
     get baseUrl() {
         return "https://" + this._setting("api_host", "www.manwacs.cc");
     }
@@ -202,7 +208,7 @@ class ManwaYuPlus extends ComicSource {
             id,
             title: this._cc(item.title || "", mode),
             subTitle: this._cc(item.author || "", mode),
-            cover: item.pic || item.cover || "",
+            cover: this._coverUrl(item.pic || item.cover || ""),
             tags,
             description: this._cc(item.intro || item.description || "", mode),
         });
@@ -380,7 +386,7 @@ class ManwaYuPlus extends ComicSource {
             if (!chapters.size) throw "没有找到章节";
             const details = new ComicDetails({
                 title: this._cc(data.title || "", mode),
-                cover: data.cover || "",
+                cover: this._coverUrl(data.cover || ""),
                 description: this._cc(data.intro || "", mode),
                 tags: {
                     "作者": [this._cc(data.author || "", mode)],

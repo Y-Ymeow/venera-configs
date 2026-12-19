@@ -2,7 +2,7 @@
 class Hipmh extends ComicSource {
     name = "嬉皮漫画"
     key = "hipmh"
-    version = "2.0.0"
+    version = "2.0.1"
     minAppVersion = "1.6.0"
     url = "https://cdn.jsdelivr.net/gh/Y-Ymeow/venera-configs@main/hipmh.js"
 

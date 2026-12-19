@@ -45,7 +45,7 @@
     "name": "拷贝漫画",
     "fileName": "copy_manga.js",
     "key": "copy_manga",
-    "version": "2.0.0"
+    "version": "2.0.1"
   },
   {
     "name": "拷贝漫画(多账号)",
@@ -88,7 +88,7 @@
     "name": "嬉皮漫画",
     "fileName": "hipmh.js",
     "key": "hipmh",
-    "version": "2.0.0"
+    "version": "2.0.1"
   },
   {
     "name": "hitomi.la",
@@ -182,7 +182,7 @@
     "name": "漫蛙",
     "fileName": "manwa.js",
     "key": "manwa",
-    "version": "2.0.4"
+    "version": "2.0.5"
   },
   {
     "name": "漫蛙吧",
@@ -194,7 +194,7 @@
     "name": "漫蛙2Plus",
     "fileName": "manwayuplus.js",
     "key": "manwayuplus",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "name": "漫画1234",
@@ -256,7 +256,7 @@
     "name": "vomic漫+",
     "fileName": "vomicmh.js",
     "key": "vomicmh",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "name": "Webtoon",

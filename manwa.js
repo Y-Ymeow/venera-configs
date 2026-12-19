@@ -2,7 +2,7 @@
 class Manwa extends ComicSource {
   name = "漫蛙";
   key = "manwa";
-  version = "2.0.4";
+  version = "2.0.5";
   minAppVersion = "1.5.0";
 
   url =

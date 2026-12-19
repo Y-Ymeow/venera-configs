@@ -3,7 +3,7 @@
     "name": "漫蛙",
     "fileName": "manwa.js",
     "key": "manwa",
-    "version": "2.0.4"
+    "version": "2.0.5"
   },
   {
     "name": "Manhwa 18 CC",
@@ -27,7 +27,7 @@
     "name": "嬉皮漫画",
     "fileName": "hipmh.js",
     "key": "hipmh",
-    "version": "2.0.0"
+    "version": "2.0.1"
   },
   {
     "name": "Webtoon",
@@ -84,7 +84,7 @@
     "name": "vomic漫+",
     "fileName": "vomicmh.js",
     "key": "vomicmh",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   {
     "name": "包子漫画Plus",
@@ -96,6 +96,6 @@
     "name": "漫蛙2Plus",
     "fileName": "manwayuplus.js",
     "key": "manwayuplus",
-    "version": "1.0.0"
+    "version": "1.0.1"
   }
 ]
