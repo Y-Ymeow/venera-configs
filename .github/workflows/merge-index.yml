@@ -1,0 +1,38 @@
+name: Rebuild merge.json
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - index.json
+      - index2.json
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.PERSONAL_TOKEN != '' && secrets.PERSONAL_TOKEN || github.token }}
+
+      - name: Rebuild merge.json
+        # 同名 key 按字段合并：index2.json（本仓库的覆盖配置）优先。
+        run: jq -s 'add | group_by(.key) | map(reduce .[] as $e ({}; . + $e))' index.json index2.json > merge.json
+
+      - name: Commit and push changes
+        run: |
+          if [ -z "$(git status --porcelain merge.json)" ]; then
+            echo "merge.json 无变化"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add merge.json
+          git commit -m "chore: Rebuild merge.json"
+          git push

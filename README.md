@@ -21,28 +21,28 @@ https://gh-proxy.org/raw.githubusercontent.com/Y-Ymeow/venera-configs/main/merge
 
 > 部分漫画源添加了缓存功能以提高加载速度，如果您不需要此功能，可以在应用设置中关闭。请注意，缓存数据不会自动清理，如需清理请手动操作。
 
-- 仓库每天自动同步源仓库，确保源列表保持最新
+- 本仓库为独立维护，不再跟随上游 `venera-app/venera-configs` 自动同步
 - 如访问速度较慢，可使用 [gh-proxy](https://ghproxy.com/) 加速：
   ```
   https://gh-proxy.com/https://raw.githubusercontent.com/Y-Ymeow/venera-configs/refs/heads/main/merge.json
   ```
 
-## 同步上游与本地修改保护
+## 索引与 merge.json
 
-仓库每天凌晨 3 点从 `venera-app/venera-configs` 同步 `.js` 源文件和 `index.json`，但**不会直接覆盖本仓库的修改**：
+本仓库独立维护所有源文件，不再跟随上游自动同步。
 
-- `upstream-base/` 保存每个上游文件的原始基线（请勿手动编辑）
-- 本地文件与基线一致 → 直接用上游新版覆盖
-- 本地文件与基线不同 → 说明有本地改动，会把本地改动三方合并到上游新版上
-- 合并冲突 → 保留本地文件不动，在 Action 的 summary 里报警并上传冲突文件 artifact
+- `index.json`：基础索引
+- `index2.json`：本仓库的覆盖/新增条目，同名 `key` 的字段优先于 `index.json`
+- `merge.json`：由前两者合并生成，供 Venera 直接导入
 
-修改上游已有的源时：
+修改源文件时：
 
-1. 直接编辑对应的 `.js` 文件（本地文件无需特殊标记，改动会被自动识别并保护）
-2. 在 `index2.json` 中给同名 `key` 添加/更新条目来提升版本号；合并 `merge.json` 时 `index2.json` 的字段优先于 `index.json`
-3. 提交后同步任务会保留你的修改，并在上游更新时尝试自动合并
-
-如果想放弃某个文件的本地修改、完全回到上游版本，删除该本地文件即可（下次同步会自动重新下载并更新基线）。
+1. 编辑对应的 `.js` 文件
+2. 在 `index.json` 或 `index2.json` 中更新该源条目的 `version`
+3. 推送到 `main` 后，GitHub Action 会自动重建 `merge.json`；本地可用以下命令手动重建：
+   ```bash
+   jq -s 'add | group_by(.key) | map(reduce .[] as $e ({}; . + $e))' index.json index2.json > merge.json
+   ```
 
 ## 创建新配置
 
