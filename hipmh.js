@@ -2,7 +2,7 @@
 class Hipmh extends ComicSource {
     name = "嬉皮漫画"
     key = "hipmh"
-    version = "2.0.2"
+    version = "2.0.3"
     minAppVersion = "1.6.0"
     url = "https://cdn.jsdelivr.net/gh/Y-Ymeow/venera-configs@main/hipmh.js"
 
@@ -528,13 +528,13 @@ class Hipmh extends ComicSource {
             if (!content) throw "阅读页格式已变更，请更新源";
             const attrs = content.attributes || {};
             const apiHid = attrs["data-api-hid"] || "";
-            doc.dispose();
-            if (!apiHid || !/^[A-Za-z0-9_-]+$/.test(apiHid)) throw "阅读页缺少章节识别码";
             const line = this._setting("reading_line", "line1");
             const apiBase = (attrs[`data-api-base-url-${line}`] || attrs["data-api-base-url"] || "").replace(/\/+$/, "");
-            if (apiBase && apiBase !== this.apiUrl) throw "阅读 API 已变更，请更新源";
             const imageBase = attrs[`data-chapter-img-base-${line}`] || attrs["data-chapter-img-base"] || "";
             const specialBase = attrs[`data-chapter-img-base-${line}s`] || imageBase;
+            doc.dispose();
+            if (!apiHid || !/^[A-Za-z0-9_-]+$/.test(apiHid)) throw "阅读页缺少章节识别码";
+            if (apiBase && apiBase !== this.apiUrl) throw "阅读 API 已变更，请更新源";
             const res = await Network.get(
                 `${this.apiUrl}/v2/chapter?hid=${encodeURIComponent(apiHid)}`,
                 {
@@ -592,15 +592,28 @@ class Hipmh extends ComicSource {
             return { images: urls };
         },
 
-        onImageLoad: (url) => ({
-            url,
-            method: "GET",
-            headers: {
-                "User-Agent": this.userAgent,
-                "Referer": this.readerUrl + "/",
-                "Accept": "image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
-            },
-        }),
+        onImageLoad: (url) => {
+            const line = this._setting("reading_line", "line1");
+            let target = url;
+            if (line === "line2") {
+                target = target
+                    .replace(/hip-tx-1\.s3imgs\.top/g, "hip-cf-1.s3imgs.top")
+                    .replace(/hip-tx-s1\.s3imgs\.top/g, "hip-cf-s1.s3imgs.top");
+            } else {
+                target = target
+                    .replace(/hip-cf-1\.s3imgs\.top/g, "hip-tx-1.s3imgs.top")
+                    .replace(/hip-cf-s1\.s3imgs\.top/g, "hip-tx-s1.s3imgs.top");
+            }
+            return {
+                url: target,
+                method: "GET",
+                headers: {
+                    "User-Agent": this.userAgent,
+                    "Referer": this.readerUrl + "/",
+                    "Accept": "image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+                },
+            };
+        },
 
         onThumbnailLoad: (url) => ({
             url,
