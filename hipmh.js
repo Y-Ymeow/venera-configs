@@ -2,7 +2,7 @@
 class Hipmh extends ComicSource {
     name = "嬉皮漫画"
     key = "hipmh"
-    version = "2.0.1"
+    version = "2.0.2"
     minAppVersion = "1.6.0"
     url = "https://cdn.jsdelivr.net/gh/Y-Ymeow/venera-configs@main/hipmh.js"
 
@@ -10,6 +10,7 @@ class Hipmh extends ComicSource {
     apiUrl = "https://hipapi1.s3file.top"
     readerUrl = "https://reader.hipmh.top"
     coverUrl = "https://cover.s3imgs.top"
+    userAgent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
 
     imageHosts = [
         "hip-tx-1.s3imgs.top",
@@ -102,6 +103,7 @@ class Hipmh extends ComicSource {
         return {
             "Accept": "application/json, text/plain, */*",
             "Referer": this.siteBase + "/",
+            "User-Agent": this.userAgent,
         };
     }
 
@@ -109,6 +111,7 @@ class Hipmh extends ComicSource {
         const h = {
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Referer": this.siteBase + "/",
+            "User-Agent": this.userAgent,
         };
         if (extra) Object.assign(h, extra);
         return h;
@@ -537,6 +540,7 @@ class Hipmh extends ComicSource {
                 {
                     "Accept": "application/json, text/plain, */*",
                     "Referer": this.readerUrl + "/",
+                    "User-Agent": this.userAgent,
                 }
             );
             if (!res) throw "网络请求失败";
@@ -589,14 +593,20 @@ class Hipmh extends ComicSource {
         },
 
         onImageLoad: (url) => ({
+            url,
+            method: "GET",
             headers: {
+                "User-Agent": this.userAgent,
                 "Referer": this.readerUrl + "/",
                 "Accept": "image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
             },
         }),
 
         onThumbnailLoad: (url) => ({
+            url,
+            method: "GET",
             headers: {
+                "User-Agent": this.userAgent,
                 "Referer": this.siteBase + "/",
             },
         }),
