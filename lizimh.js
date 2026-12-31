@@ -12,7 +12,7 @@ class Lizimh extends ComicSource {
     constructor() { super(); this.installRepair(); }
     name = "栗子漫画";
     key = "lizimh";
-    version = "1.2.5";
+    version = "1.2.6";
     minAppVersion = "1.2.2";
     url = "https://raw.githubusercontent.com/handahao666-boop/venera_comic_source/main/lizimh.js";
 
@@ -4273,11 +4273,13 @@ class LiziChapterMetadata {
     // 新版 $jp$/Manual/* 章节在 media.imgo.buzz / i.imge.store 已 404，
     // 官方线路 img.xn--49sp21ev1t.com 返回 x-amz-meta-image-enc-* 加密字节；
     // configv2 的 new_app_cover_img_domain 指向 fmimg.lizimh.net/jp，实测该前缀
-    // 对 /Manual/* 返回明文 WebP，而 /picY/* 封面仍需 media.imgo.buzz。
+    // 对 /Manual/* 返回明文 WebP。封面 /cover/*.webp 在 media.imgo.buzz 已 404，
+    // configv2 的 pic_domain 指向 x0.lizimh.net，实测可正常返回明文 WebP。
     const hostOf = url => String(url || "").match(/^https?:\/\/[^/]+/)?.[0] || "";
     const manualRoots = ["https://fmimg.lizimh.net/jp", "http://fmimg.lizimh.net/jp", sourceRoot];
+    const coverRoots = ["https://x0.lizimh.net", sourceRoot];
     const plainRoots = [sourceRoot, "https://fmimg.lizimh.net/jp"];
-    const deliveryRoots = path => path.startsWith("/Manual/") ? manualRoots : plainRoots;
+    const deliveryRoots = path => path.startsWith("/Manual/") ? manualRoots : path.startsWith("/cover/") ? coverRoots : plainRoots;
     proto.deliveryImageURL = function (key) {
         const plain = clean(key), path = this.officialImagePath(plain);
         if (path.startsWith("/") && !path.startsWith("//")) return deliveryRoots(path)[0] + path;
